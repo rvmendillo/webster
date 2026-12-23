@@ -64,7 +64,7 @@ public struct MerriamWebster: Sendable {
         self.fetch = fetch
     }
 
-    /// A key looks like 12345678-90ab-cdef-1234-567890abcdef.
+    /// A key is written as a UUID: 32 hexadecimal digits in five groups.
     public static func isPlausible(key: String) -> Bool { key.range(of: "^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$", options: .regularExpression) != nil }
 
     func request(_ word: String, key: String) -> URLRequest? {

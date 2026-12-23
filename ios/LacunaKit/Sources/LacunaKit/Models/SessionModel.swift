@@ -1,0 +1,99 @@
+import Foundation
+import Observation
+
+/// The study session on the screen: questions, lessons and the summary at the end.
+@Observable @MainActor
+public final class SessionModel {
+    public enum Screen {
+        case question(QuestionModel)
+        case lesson(WordPage)
+        case summary(Summary)
+    }
+
+    public struct Summary: Equatable, Sendable {
+        public let right: Int, wrong: Int
+        /// Words that turned out to be known, and words that were taught.
+        public let found: [WordID], taught: [WordID]
+        public let seconds: Double
+        /// Words whose day has come and that did not fit.
+        public let waiting: Int
+        public var minutes: Int { max(1, Int((seconds / 60).rounded())) }
+    }
+
+    public private(set) var screen: Screen
+    @ObservationIgnored private let app: AppModel
+
+    /// Goes on with the open session of the app.
+    public init(app: AppModel) {
+        self.app = app
+        screen = .summary(Summary(right: 0, wrong: 0, found: [], taught: [], seconds: 0, waiting: 0))
+        show()
+    }
+
+    public var progress: Double { app.session?.progress ?? 1 }
+    public var stepsLeft: Int { app.session?.steps.count ?? 0 }
+
+    /// Why this word is asked now.
+    public var reason: String {
+        switch app.session?.current ?? .lesson("") {
+        case .review: "Due today"
+        case .check: "New word: do you know it already?"
+        case .lesson: "Lesson"
+        case .retest: "Once more, after the lesson"
+        case .assumedCheck: "Checking a word you probably know"
+        }
+    }
+
+    /// Goes to the next step, after an answer was read or a lesson was studied.
+    public func next() {
+        if case .lesson(let page) = screen {
+            app.teach(page.word.id)
+            app.change { $0.readLesson() }
+        }
+        show()
+    }
+
+    /// Leaves out the word on the screen for good.
+    public func skipWord() {
+        guard let step = app.session?.current, let id = app.lexicon.number(of: step.word) else { return }
+        app.skip(id, true)
+        show()
+    }
+
+    private func show() {
+        while let session = app.session, let step = session.current {
+            guard let id = app.lexicon.number(of: step.word) else {
+                app.change { $0.drop(step.word) } // the word is not in this version of the word database
+                continue
+            }
+            if step.isLesson {
+                screen = .lesson(app.page(id))
+                return
+            }
+            // the same step gives the same question after the app was closed
+            var random = SeededGenerator(seed: session.seed &+ UInt64(session.done) &* 7919)
+            guard let question = app.maker.make(anyOf: app.learner.kinds(for: id, &random), for: id, &random) else {
+                app.change { $0.drop(step.word) }
+                continue
+            }
+            screen = .question(QuestionModel(question, now: app.services.now) { [weak self] in self?.record($0, step: step) })
+            return
+        }
+        finish()
+    }
+
+    private func record(_ outcomes: [QuestionModel.Outcome], step: Session.Step) {
+        guard let outcome = outcomes.first, case .question(let model) = screen else { return }
+        app.add(Answer(word: step.word, kind: model.question.kind, isRight: outcome.isRight, wasHard: outcome.wasHard, seconds: outcome.seconds, date: app.now, place: step.place))
+        let isProven = app.learner.status(of: outcome.word).isDone
+        app.change { $0.answer(right: outcome.isRight, isProven: isProven) }
+    }
+
+    private func finish() {
+        guard let session = app.session else { return }
+        let ids = { (words: [String]) in words.compactMap(self.app.lexicon.number) }
+        screen = .summary(Summary(right: session.right, wrong: session.wrong, found: ids(session.found), taught: ids(session.taught), seconds: max(0, app.now.timeIntervalSince(session.started)),
+                                  waiting: app.learner.due(app.now).count))
+        app.endSession()
+    }
+}

@@ -83,6 +83,11 @@ public final class Lexicon: Sendable {
         frequencies[id] > 0 ? frequency(id) : 0.9 - 0.3 * difficulty(id) - 0.2 * Double(tiers[id])
     }
 
+    /// The first letter, without accents, as a capital: "élan" is under E.
+    public func letter(of id: WordID) -> String {
+        String(text(id).folding(options: .diacriticInsensitive, locale: nil).uppercased().first { $0.isLetter } ?? "?")
+    }
+
     /// The number of a word spelled exactly like this.
     public func number(of text: String) -> WordID? { numbers[text].map(WordID.init) }
 
@@ -107,11 +112,16 @@ public final class Lexicon: Sendable {
     public func senses(of id: WordID) -> [Sense] {
         read("SELECT ord, pos, gloss, brief, labels, source, cluster FROM sense WHERE word = ? ORDER BY ord", .int(id)) { row in
             let definition = row.text(2), shown = row.int(3), bits = row.int(4)
-            let brief = shown < definition.unicodeScalars.count ? definition.slice(0..<shown).trimmingCharacters(in: CharacterSet(charactersIn: " ,;:(–")) + "…" : definition
+            let brief = shown < definition.unicodeScalars.count ? definition.slice(0..<shown).replacing(/[ ,;:(–]+$/, with: "") + "…" : definition
             return Sense(id: row.int(0), part: PartOfSpeech(rawValue: row.int(1)) ?? .noun, definition: definition, brief: brief,
                          labels: labels.enumerated().filter { bits & (1 << $0.offset) != 0 }.map(\.element),
                          origin: Origin(rawValue: row.int(5)) ?? .wordNet, cluster: row.int(6))
         }
+    }
+
+    /// The meaning to show next to a word in a list.
+    public func definition(of id: WordID) -> String {
+        read("SELECT gloss FROM sense WHERE word = ? AND ord = ?", .int(id), .int(testedSense(id) ?? 0)) { $0.text(0) }.first ?? ""
     }
 
     public func examples(of id: WordID) -> [Example] {
@@ -129,6 +139,9 @@ public final class Lexicon: Sendable {
 
     /// Words of the same kind that are safe wrong options, the most tempting first.
     public func wrongOptions(for id: WordID) -> [WordID] { numbers("near", of: id) }
+
+    /// Wrong options when the opposite of a word is asked: none of them is an opposite too.
+    public func wrongOpposites(for id: WordID) -> [WordID] { numbers("against", of: id) }
 
     public func links(of id: WordID) -> [Link] {
         read("SELECT sense, kind, other FROM link WHERE word = ? ORDER BY sense, kind, other", .int(id)) {

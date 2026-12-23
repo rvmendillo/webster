@@ -53,7 +53,7 @@ extension Learner {
     public func plan(_ now: Date, minutes: Int? = nil, seed: UInt64) -> Plan {
         var random = SeededGenerator(seed: seed)
         let budget = Double(minutes ?? settings.minutes) * 60
-        let checks = toVerify(min(Self.checksPerSession, max(1, Int(budget / 180))), &random)
+        let checks = unproven(min(Self.checksPerSession, max(1, Int(budget / 180))), &random)
         var seconds = Double(checks.count) * pace.question
         let due = due(now), perReview = pace.review(settings.retention)
         let reviews = Array(due.prefix(max(0, Int(((budget - seconds) / perReview).rounded(.up)))))

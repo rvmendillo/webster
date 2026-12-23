@@ -105,7 +105,7 @@ extension Session.Step {
 extension Learner {
     /// The skill a question should ask for: the one of the bar that is least proven.
     public func neededSkill(_ id: WordID) -> Skill {
-        let skills = WordRecord.skills(settings.bar, hasContext: hasContext(id))
+        let skills = WordRecord.skills(settings.bar, hasContext: lexicon.hasContext(id))
         guard let record = records[id] else { return skills[0] }
         if let missing = skills.first(where: { record.passed[$0] == nil }) { return missing }
         let open = skills.filter { !record.held.contains($0) }

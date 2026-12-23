@@ -190,6 +190,11 @@ class Choices(unittest.TestCase):
         head = {w: w for w in ("tea", "pot", "teapot", "party")}
         self.assertEqual(options.own_piece("a pot for tea", "teapot", head, {}), "pot")
         self.assertIsNone(options.own_piece("a gathering where art is shown", "party", head, {}), "a piece is a word of its own")
+        for w, gloss, found in [("slumdog", "a person who lives in the slums", ("slums", "slum")), ("self-improvement", "the act of improving yourself", ("improving", "improv")),
+                                ("dechristianize", "to turn from Christianity", ("christianity", "christiani")), ("wander", "to have wandered about", ("wandered", "wander"))]:
+            self.assertEqual(options.own_pieces(gloss, w, {w: w}, {"slums": "slum"}), [found])
+        self.assertEqual(options.own_pieces("to have gone away", "go", {"go": "go"}, {"gone": "go"}), [("gone", "gone")], "a form that looks different")
+        self.assertEqual(options.own_pieces("a relation of being apart", "isolation", {}, {}), [], "a shared ending says nothing")
 
     def test_long_definitions_are_cut_at_a_pause(self):
         self.assertEqual(options.cut_length("short"), 5)
@@ -200,14 +205,21 @@ class Choices(unittest.TestCase):
     def test_wrong_options_are_wrong(self):
         table = {"cat": [sense("a small furry animal kept in a house", syns={"puss"})], "puss": [sense("a small furry animal in a house")],
                  "dog": [sense("a loyal furry animal that barks")], "horse": [sense("a large animal that people ride")],
-                 "cow": [sense("a large animal kept for milk")], "catlike": [sense("a small animal like a cat", "noun")],
+                 "cow": [sense("a large animal kept for milk")], "kitty": [sense("a gentle animal of the house", syns={"cats"})], "catlike": [sense("a small animal like a cat", "noun")],
                  "slur": [sense("a rude name for an animal")]}
         head = {w: "cat" if w == "catlike" else w for w in table}
-        o = options.Options(meanings(table), head, {}, Bag(), {w: 0.0 for w in table}, {}, {"slur"})
+        o = options.Options(meanings(table), head, {"cats": "cat"}, Bag(), {w: 0.0 for w in table}, {}, {"slur"})
         o.prepare(table)
         found, how = o.find(["cat"], np.random.default_rng(1))["cat"]
         self.assertEqual(how, options.CLEAN)
-        self.assertEqual(set(found), {"dog", "horse", "cow"})
+        self.assertEqual(set(found), {"dog", "horse", "cow"}, "no synonym in either direction, no relative, no offensive word")
+
+    def test_wrong_options_for_an_opposite(self):
+        table = {"hot": [sense("having much heat inside", ants={"cold"})], "cold": [sense("lacking warmth outside")], "warm": [sense("having some heat", syns={"hot"})],
+                 "unhot": [sense("not hot inside")], "icy": [sense("lacking warmth like ice")], "spicy": [sense("having much taste")], "bright": [sense("having much light inside")]}
+        o = options.Options(meanings(table), {w: w for w in table}, {}, Bag(), {w: 0.0 for w in table}, {}, set())
+        o.prepare(table)
+        self.assertEqual(set(o.against("hot", ["cold"], np.random.default_rng(1))) & {"cold", "warm", "unhot", "icy"}, set(), "neither a synonym nor another opposite")
 
     def test_a_giveaway_is_hidden(self):
         table = {"waterfall": [sense("a steep fall of river water")], "stone": [sense("a small piece of rock")], "bookcase": [sense("a steep case for a book")],
@@ -237,6 +249,27 @@ class Sentences(unittest.TestCase):
         for bad in ("Too short.", "It was [sic] an error in the old book.", "See https://example.org for all of the rest."):
             self.assertFalse(sentences.good(bad), bad)
         self.assertEqual(sentences.gap("He was obdurate still.", 7, 8), "He was … still.")
+        for text, clean in [("To be, or not to be: / […]", "To be, or not to be:"), ("[34] --Whales[1] are plentiful", "Whales are plentiful"), ("a pup […] I was sent", "a pup … I was sent"),
+                            ("so\u00adlemn\u2060 oath", "solemn oath")]:
+            self.assertEqual(sentences.fix(text), clean)
+
+    def test_old_print_is_left_out(self):
+        known = set("the was sent to him as a present by inn of well known".split())
+        self.assertFalse(sentences.readable("Wee ſailed from Peru", known))
+        self.assertFalse(sentences.readable("the pup was sent to deliuer him vnto the inn", known))
+        self.assertTrue(sentences.readable("the Ioseph was sent, vnto the well-known inn, 9 ft. to him", known), "one strange word may be a name or a joke")
+
+    def test_letters_that_scanners_misread(self):
+        zipf = {"buried": 4.6, "and": 7.4, "arid": 3.1, "germ": 3.4, "gem": 3.7, "tie": 4.7, "the": 7.7}
+        self.assertEqual([sentences.scan_error(w, zipf) for w in ("burled", "arid", "germ", "tie")], [True, True, False, False])
+
+    def test_the_part_of_speech_in_a_sentence(self):
+        for text, w, kind, expected in [("He went down the bore of the gun.", "bore", None, "noun"), ("They bore him.", "bore", None, "verb"), ("He was very cross about it.", "cross", None, None),
+                                        ("They used to plank the floor.", "plank", None, "verb"), ("a painted door", "painted", "past", "adjective"), ("He planked it.", "planked", "past", "verb"),
+                                        ("The hunting of the fox", "hunting", "ing", "noun"), ("He was too cross.", "cross", None, "adjective"), ("It is the plank bridge.", "plank", None, "noun")]:
+            used = sentences.usage(text, text.index(w), len(w), kind)
+            self.assertTrue(used is None if expected is None else expected in used, (text, used))
+        self.assertNotIn("verb", sentences.usage("He went down the bore of the gun.", 17, 4, None))
 
     def test_names_and_pieces_of_words_are_not_the_word(self):
         for text, w, right in [("They met at a séance.", "ance", False), ("Unlike La Toupe, she was gay.", "toupe", False), ("He asked: Toupe or wig?", "toupe", True),
@@ -250,9 +283,13 @@ class Sentences(unittest.TestCase):
 
     def test_choice(self):
         s = [sense("a big river of ice"), sense("a slow person")]
-        found = sentences.choose(s, (0,), [(0, "The river of ice moved past the big hills.", 4, 5, "oewn", "")], [], [(0.0, "7", "The ice was a big cold river that day.", 4, 3)], lambda b: "Book " + b, Bag())
+        found = sentences.choose(s, 0, [(0, "The river of ice moved past the big hills.", 4, 5, "oewn", "")], [], [(0.0, "7", "The ice was a big cold river that day.", 4, 3)], lambda b: "Book " + b, Bag())
         self.assertEqual([x[0] for x in found], [0, None])
         self.assertEqual(found[1][5], "Book 7")
+        verb = [sense("to drill a big hole", "verb"), sense("the inside of a gun", "noun")]
+        books_with = lambda text: [(0.0, "7", text, text.index("bore"), 4)]
+        for text, doubtful, count in [("He cleaned the bore of his gun with an old rag.", False, 0), ("They bore a big hole with this old drill.", False, 1), ("They bore the noise well for a long while.", True, 0)]:
+            self.assertEqual(len(sentences.choose(verb, 0, [], [], books_with(text), str, Bag(), lambda t: doubtful)), count, text)
         kept = sentences.trim(found * 6, 0)
         self.assertLessEqual(len(kept), 7)
         self.assertEqual(kept[0][0], 0)
@@ -349,6 +386,13 @@ class Parsers(unittest.TestCase):
 class Meanings(unittest.TestCase):
     def test_tidy(self):
         self.assertEqual(senses.tidy("  a  thing -- or two ;"), "a thing – or two")
+        self.assertEqual(senses.tidy("At the same rate (http://example.org/rate.htm)"), "At the same rate")
+        self.assertEqual([senses.says_something(x) for x in (".", "", "ox", "- 1694, R. Burthogge, Essay")], [False, False, True, False])
+
+    def test_one_style_for_every_dictionary(self):
+        for gloss, shown in [("a steep fall", "A steep fall"), ("A steep fall.", "A steep fall"), ("To end. To kill.", "To end. To kill."), ("pH below 7.", "pH below 7"), ("fish, meat, etc.", "Fish, meat, etc."),
+                             ("(of hair) neat", "(of hair) neat"), ("Made in the U.S.", "Made in the U.S.")]:
+            self.assertEqual(senses.styled(gloss), shown)
 
     def test_near_identical_meanings_share_a_group(self):
         s = types.SimpleNamespace(all={"w": [sense("a big river of ice"), sense("a big river of cold ice"), sense("a slow person")], "none": []})
@@ -397,18 +441,18 @@ class Writing(unittest.TestCase):
         self.path = os.path.join(self.folder.name, "small.sqlite")
         with open(os.path.join(HERE, "sources.json"), encoding="utf-8") as f:
             sources = json.load(f)["sources"]
-        glosses = {"abate": "to become less", "storm": "a violent weather event", "grow": "to become larger", "shrink": "to become smaller", "growth": "the act of growing"}
+        glosses = {"abate": "To become less", "storm": "A violent weather event", "grow": "To become larger", "shrink": "To become smaller", "growth": "The act of growing"}
         words = list(glosses)
-        table = {w: [dict(sense(g, "verb" if g.startswith("to") else "noun"), cluster=0, brief=len(g), syn_words=set(), ant_words=set())] for w, g in glosses.items()}
+        table = {w: [dict(sense(g, "verb" if g.startswith("To") else "noun"), cluster=0, brief=len(g), syn_words=set(), ant_words=set())] for w, g in glosses.items()}
         table["grow"][0]["ant_words"] = {"shrink"}
         head = {w: w for w in words} | {"growth": "grow"}
         text = "The noise of the crowd abated when the storm broke over us."
         self.meta = writer.write(self.path, {
             "heads": {w: 0 for w in words}, "head_of": head, "zipf": {"abate": 2.4, "storm": 4.5, "grow": 5.1, "shrink": 3.5, "growth": 4.8},
             "difficulty": {w: 0.0 for w in words}, "field": {w: 0 for w in words}, "field_given": {"storm"}, "field_names": ["Nature"], "offensive": set(), "sources": sources,
-            "senses": table, "test": {w: 0 for w in words}, "near": {"abate": (["grow", "shrink"], 0), "storm": ([], 0)},
+            "senses": table, "test": {w: 0 for w in words}, "near": {"abate": (["grow", "shrink"], 0), "storm": ([], 0)}, "against": {"grow": ["abate"]},
             "misuse": {"shrink": [("storm", "The storm broke over the whole valley at night.")]},
-            "examples": {"abate": [(0, text, 23, 6, "oewn", "", 0.4, "past", ["shrink"])], "storm": [(None, "The storm broke over the whole valley at night.", 4, 5, "gutenberg", "A. Writer, A Book", 0.2, None, [])]},
+            "examples": {"abate": [(0, text, 23, 6, "oewn", "", 0.4, "past", ["shrink", "grow", "storm"])], "storm": [(None, "The storm broke over the whole valley at night.", 4, 5, "gutenberg", "A. Writer, A Book", 0.2, None, [])]},
             "source_bits": {w: 1 for w in words}, "forms": {"abate": {"past": ["abated"], "participle": ["abated"]}}, "ipa": {}, "origin": {}, "old_entries": {"abate": "v. To lessen."},
             "roots": [("grow", "root", "Old English", "become larger", [])], "word_roots": {"grow": [0], "growth": [0]},
             "passages": [{"text": "They grow and shrink, abate and storm.", "credit": "A. Writer, A Book", "difficulty": 0.1,
@@ -451,6 +495,10 @@ class Writing(unittest.TestCase):
             ("UPDATE example SET form = 1 WHERE form IS NOT NULL", "the form of the word in a sentence is right"),
             ("INSERT INTO link VALUES (5, 0, 0, 1)", "no wrong option is a relative or a synonym"),
             ("UPDATE word SET flags = 1 WHERE text = 'grow'", "no offensive word is a wrong option"),
+            ("UPDATE word SET against = x'04' WHERE text = 'grow'", "no wrong option is an opposite too"),
+            ("UPDATE word SET flags = 0 WHERE text = 'abate'", "a word is marked when it can be asked in context"),
+            ("UPDATE example SET text = replace(text, 'crowd', 'ſhips') WHERE source = 0", "sentences are in the print of today"),
+            ("UPDATE sense SET gloss = 'to become less.' WHERE word = 5", "definitions have one style"),
             ("UPDATE word SET head = 2 WHERE text = 'abate'", "a family has one head"),
             ("UPDATE word SET test = 4 WHERE text = 'storm'", "the tested meaning exists"),
             ("DELETE FROM sense WHERE word = 3", "a word has a meaning"),

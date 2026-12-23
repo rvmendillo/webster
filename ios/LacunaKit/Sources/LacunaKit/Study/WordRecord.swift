@@ -61,19 +61,17 @@ public struct WordRecord: Equatable, Sendable {
             claim = answer.isRight
             return
         }
+        guard let skill = answer.kind.skill else { return } // word parts say nothing about the word itself
         lastKind = answer.kind
         guard answer.isRight else {
             wrong += 1
             wasMissed = true
             rightKinds = []
-            if let skill = answer.kind.skill {
-                passed[skill] = nil
-                held.remove(skill)
-            }
+            passed[skill] = nil
+            held.remove(skill)
             return
         }
         right += 1
-        guard let skill = answer.kind.skill else { return }
         rightKinds.insert(answer.kind)
         if let first = passed[skill] {
             if calendar.days(from: first, to: answer.date) >= Self.proofDays { held.insert(skill) }

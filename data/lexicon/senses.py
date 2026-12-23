@@ -20,11 +20,29 @@ NOTE = re.compile(r"^\((?:usually |often |sometimes |always )?(?:followed by|use
 MAX_PER_POS = 10
 
 
+LINK = re.compile(r"\s*\(?https?:\S+")
+QUOTE = re.compile(r"^\W*1[4-9]\d\d\b,")  # a quotation that stands in the place of a definition
+END = re.compile(r"\b(?:etc|Mr|Mrs|Dr|St|Inc|Co|Jr|Sr|vs|cf|sp|spp|ca|al|No|Ltd|[A-Za-z])\.$")
+
+
 def tidy(gloss):
-    g = re.sub(r"\s+", " ", gloss).strip().rstrip(";:, ")
+    g = re.sub(r"\s+", " ", LINK.sub("", gloss)).strip().rstrip(";:, ")
     g = re.sub(r"\s+([,.;:])", r"\1", g)
     g = g.replace("--", "—").replace(" — ", " – ").replace("—", "–")
     return g
+
+
+def says_something(gloss):
+    return len(re.findall(r"\w", gloss)) >= 2 and not QUOTE.match(gloss)
+
+
+def styled(gloss):
+    """One look for every dictionary: a capital letter first, and no full stop after a single sentence."""
+    if gloss[0].islower() and not gloss[1:2].isupper():
+        gloss = gloss[0].upper() + gloss[1:]
+    if gloss.endswith(".") and not gloss.endswith("..") and not END.search(gloss) and not re.search(r"[.!?] ", gloss):
+        gloss = gloss[:-1]
+    return gloss
 
 
 SYNONYM_OF = re.compile(r"^Synonym of ([A-Za-z][\w' -]*?)(?: \(“(.+?)”\)?.*)?\.?$")
@@ -88,7 +106,7 @@ class Senses:
             if e["p"] in have and out:
                 continue
             for s in e["s"]:
-                if VARIANT_GLOSS.match(s["g"]) or per_pos[e["p"]] >= MAX_PER_POS:
+                if VARIANT_GLOSS.match(s["g"]) or per_pos[e["p"]] >= MAX_PER_POS or not says_something(tidy(s["g"])):
                     continue
                 tags = [t for t in KEEP_TAGS if t in s["t"]]
                 if have and set(tags) & {"obsolete", "nonstandard", "dialectal"}:
@@ -100,7 +118,7 @@ class Senses:
         if not out:
             for spelling in spelled:
                 for e in pool.old.get(spelling, []):
-                    for s in e["senses"][:MAX_PER_POS]:
+                    for s in [x for x in e["senses"] if says_something(tidy(x["text"]))][:MAX_PER_POS]:
                         tags = ["obsolete"] if "Obs" in s["labels"] else ["archaic"] if "Archaic" in s["labels"] else ["rare"] if "R" in s["labels"] else []
                         out.append({"pos": e["pos"] or "noun", "gloss": tidy(s["text"]), "src": "webster1913", "synset": None, "field": None,
                                     "tags": tags, "links": set(), "ants": set(), "syns": set(), "examples": s["quotes"],
@@ -186,7 +204,7 @@ class Senses:
             self.all[w] = [senses[i] for i in sorted(range(len(senses)), key=lambda i: (kinds.index(senses[i]["pos"]), i != best, -scores[i] if senses[i]["src"] == "oewn" and not tagged else i))]
             self.main[w] = 0
 
-    def group(self, vectors, same=0.45):
+    def group(self, vectors, same=0.38):
         """Numbers the meanings of a word so that near-identical ones share a number. A test never sets those against each other."""
         for senses in self.all.values():
             if not senses:

@@ -59,8 +59,8 @@ public struct QuestionMaker: Sendable {
 
     private func reverse(_ id: WordID, _ random: inout some RandomNumberGenerator) -> Question.Choice? {
         guard let sense = tested(id) else { return nil }
-        let near = Array(lexicon.wrongOptions(for: id).filter { masker.pieces(in: sense.brief, givingAway: $0).isEmpty || lexicon.giveaway(id) == .shared }.prefix(6))
-        let others = near.shuffled(using: &random).prefix(3).map { $0 }
+        let near = lexicon.wrongOptions(for: id).filter { masker.pieces(in: sense.brief, givingAway: $0).isEmpty || lexicon.giveaway(id) == .shared }
+        let others = Array(near.prefix(6).shuffled(using: &random).prefix(3))
         guard others.count == 3 else { return nil }
         let shown = masker.hide(id, in: sense.brief, unlessIn: others)
         guard shown.count == 0 || Masker.saysEnough(shown.text) else { return nil }
@@ -71,14 +71,15 @@ public struct QuestionMaker: Sendable {
         guard let sense = tested(id), let right = partners(of: id, .synonym, sense: sense.id).first else { return nil }
         let wrong = unrelated(to: id, and: [right]).prefix(6).shuffled(using: &random).prefix(3)
         guard wrong.count == 3 else { return nil }
-        return choice(.word(lexicon.text(id), sense.part), right: wordOption(right), wrong: wrong.map(wordOption), &random)
+        return choice(.word(lexicon.text(id), sense.part), right: Question.Option(lexicon.text(right), note: sense.brief), wrong: wrong.map(wordOption), &random)
     }
 
     private func opposite(_ id: WordID, _ random: inout some RandomNumberGenerator) -> Question.Choice? {
         guard let sense = tested(id), let right = partners(of: id, .antonym, sense: sense.id).first else { return nil }
         // one word with the same meaning is the trap for those who only see that two words belong together
         let trap = partners(of: id, .synonym, sense: sense.id).first { lexicon.head($0) != lexicon.head(right) }
-        let wrong = (trap.map { [$0] } ?? []) + unrelated(to: id, and: [right] + (trap.map { [$0] } ?? [])).prefix(6).shuffled(using: &random)
+        let others = lexicon.wrongOpposites(for: id).filter { trap.map(lexicon.head) != lexicon.head($0) && lexicon.head($0) != lexicon.head(right) }
+        let wrong = (trap.map { [$0] } ?? []) + others.shuffled(using: &random)
         guard wrong.count >= 3 else { return nil }
         return choice(.word(lexicon.text(id), sense.part), right: wordOption(right), wrong: wrong.prefix(3).map(wordOption), &random)
     }
@@ -91,7 +92,9 @@ public struct QuestionMaker: Sendable {
     }
 
     private func wordParts(_ id: WordID, _ random: inout some RandomNumberGenerator) -> Question.Choice? {
-        guard let part = lexicon.parts(of: id).randomElement(using: &random) else { return nil }
+        // "equ-, equal" in "equal" would ask nothing
+        let parts = lexicon.parts(of: id).filter { masker.pieces(in: $0.meaning, givingAway: id).isEmpty }
+        guard let part = parts.randomElement(using: &random) else { return nil }
         let words = Masker.contentWords(part.meaning)
         let others = lexicon.allParts().filter { $0.kind == part.kind && $0.part != part.part && Masker.contentWords($0.meaning).isDisjoint(with: words) }
         var wrong: [WordPart] = []
@@ -99,8 +102,8 @@ public struct QuestionMaker: Sendable {
             if wrong.allSatisfy({ Masker.contentWords($0.meaning).isDisjoint(with: Masker.contentWords(other.meaning)) }) { wrong.append(other) }
         }
         guard wrong.count == 3 else { return nil }
-        return choice(.part(part.part, in: lexicon.text(id), language: part.language), right: Question.Option(part.meaning, note: part.part),
-                      wrong: wrong.map { Question.Option($0.meaning, note: $0.part) }, &random)
+        return choice(.part(part.spelling, in: lexicon.text(id), language: part.language), right: Question.Option(part.meaning, note: part.spelling),
+                      wrong: wrong.map { Question.Option($0.meaning, note: $0.spelling) }, &random)
     }
 
     private func typed(_ id: WordID, spoken: Bool) -> Question.Typed? {
@@ -109,7 +112,7 @@ public struct QuestionMaker: Sendable {
         guard spoken || shown.count == 0 || Masker.saysEnough(shown.text) else { return nil }
         let variants = lexicon.forms(of: id).filter { $0.kind == .variant }.map(\.text)
         return Question.Typed(definition: shown.text, part: sense.part, spoken: spoken ? text : nil, firstLetter: String(text.prefix(1)), length: text.count, accepted: [text] + variants,
-                              alsoFit: lexicon.links(of: id).filter { $0.kind == .synonym }.map { lexicon.text($0.other) }, note: sense.definition)
+                              alsoFit: lexicon.links(of: id).filter { $0.kind == .synonym && $0.sense == sense.id }.map { lexicon.text($0.other) }, note: sense.definition)
     }
 
     /// Synonyms or opposites of the tested meaning that are not relatives and do not look like the word, the best known first.
@@ -118,7 +121,27 @@ public struct QuestionMaker: Sendable {
         var seen: Set<WordID> = [head]
         return lexicon.links(of: id).filter { $0.kind == kind && $0.sense == sense && !lexicon.isOffensive($0.other) }.map(\.other)
             .sorted { (lexicon.difficulty($0), $0) < (lexicon.difficulty($1), $1) }
-            .filter { seen.insert(lexicon.head($0)).inserted && masker.pieces(in: lexicon.text($0), givingAway: id).isEmpty && masker.pieces(in: lexicon.text(id), givingAway: $0).isEmpty }
+            .filter { other in
+                seen.insert(lexicon.head(other)).inserted && masker.pieces(in: lexicon.text(other), givingAway: id).isEmpty && masker.pieces(in: lexicon.text(id), givingAway: other).isEmpty
+                    && (kind == .antonym || !Self.looksAlike(lexicon.text(other), lexicon.text(id)))
+            }
+    }
+
+    /// Two spellings of nearly the same word: "pinkie" and "pinky".
+    static func looksAlike(_ a: String, _ b: String) -> Bool {
+        let shorter = min(a.count, b.count)
+        return distance(Array(a.lowercased()), Array(b.lowercased())) <= (shorter < 5 ? 1 : max(2, shorter / 4))
+    }
+
+    /// How many letters have to be changed, added or left out.
+    static func distance(_ a: [Character], _ b: [Character]) -> Int {
+        var row = Array(0...b.count)
+        for i in a.indices {
+            var corner = row[0]
+            row[0] = i + 1
+            for j in b.indices { (corner, row[j + 1]) = (row[j + 1], min(row[j] + 1, row[j + 1] + 1, corner + (a[i] == b[j] ? 0 : 1))) }
+        }
+        return row[b.count]
     }
 
     /// Wrong options that have nothing to do with these other words either.
@@ -132,7 +155,7 @@ public struct QuestionMaker: Sendable {
     // MARK: context
 
     private func fillTheGap(_ id: WordID, _ random: inout some RandomNumberGenerator) -> Question.Choice? {
-        let usable = lexicon.examples(of: id).filter { $0.wrong.count >= 3 && !repeats($0) }
+        let usable = lexicon.examples(of: id).filter { $0.wrong.count >= 3 }
         // sentences of the tested meaning first, then those that point at the meaning best
         let test = lexicon.testedSense(id)
         let best = usable.sorted { ($0.sense == test ? 1 : 0, $0.fit) > ($1.sense == test ? 1 : 0, $1.fit) }.prefix(3)
@@ -190,11 +213,6 @@ public struct QuestionMaker: Sendable {
             if let word = other.first(where: { !answers.contains($0) && !extra.contains($0) }) { extra.append(word) }
         }
         return Question.PassageTask(pieces: pieces, answers: answers, words: passage.gaps.map(\.word), bank: (answers + extra).sorted { $0.lowercased() < $1.lowercased() }, credit: passage.credit)
-    }
-
-    /// The sentence has the word, or a relative of it, a second time.
-    private func repeats(_ example: Example) -> Bool {
-        !masker.pieces(in: example.before, givingAway: example.word).isEmpty || !masker.pieces(in: example.after, givingAway: example.word).isEmpty
     }
 
     private func credit(_ example: Example) -> String { example.credit ?? example.origin.label }

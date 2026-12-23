@@ -5,8 +5,9 @@
 # ///
 """Checks the finished word database, data/lexicon.sqlite.xz. Needs only Python.
 
-    uv run data/verify.py            check it and print the counts
-    uv run data/verify.py --json     the counts as JSON
+    uv run data/verify.py                         check it and print the counts
+    uv run data/verify.py --json                  the counts as JSON
+    uv run data/verify.py data/lexicon.sqlite     check a file that is not compressed yet
 """
 import collections
 import json
@@ -80,7 +81,7 @@ class Check:
         self.none("difficulty is on its scale", "SELECT text FROM word WHERE difficulty NOT BETWEEN -500 AND 600")
         self.none("a field exists", "SELECT text FROM word WHERE field NOT IN (SELECT id FROM field)")
         self.none("a definition is clean, shares its piece with the options, or is masked", "SELECT text FROM word WHERE leaks NOT IN (0, 1, 2)")
-        self.none("a word is marked when a sentence of it can be asked", "SELECT text FROM word w WHERE flags & 8 AND NOT EXISTS (SELECT 1 FROM example WHERE word = w.id AND near IS NOT NULL)")
+        self.none("definitions have one style", "SELECT word, gloss FROM sense WHERE gloss GLOB '[a-z][a-z]*' OR gloss GLOB '*[a-z][a-z][a-z][a-z][a-z].' AND gloss NOT GLOB '*[.!?] *'")
         self.none("a set exists", "SELECT text FROM word WHERE tier NOT IN (0, 1, 2)")
         for key, value in self.db.execute("SELECT key, value FROM meta WHERE key LIKE '%words' OR key LIKE '%families'").fetchall():
             tier = {"core": " AND tier = 0", "more": " AND tier = 1", "old": " AND tier = 2"}.get(key.split("_")[0], "")
@@ -114,6 +115,14 @@ class Check:
                 total += 1
                 few += len(ids) < 3
         self.counts["families with fewer than three wrong options, %"] = round(100 * few / total, 1)
+        opposite = collections.defaultdict(set)
+        for w, o in self.db.execute("SELECT word, other FROM link WHERE kind = 1"):
+            opposite[w].add(o)
+            opposite[o].add(w)
+        for w, blob in self.db.execute("SELECT id, against FROM word WHERE against IS NOT NULL"):
+            ids = set(numbers(blob))
+            if ids & (opposite[w] | linked[w] | {w}) or any(linked[o] & ids for o in opposite[w]) or offensive & ids:
+                self.bad("no wrong option is an opposite too", w)
         for i, w, near in self.db.execute("SELECT id, word, near FROM example WHERE near IS NOT NULL"):
             ids = numbers(near)
             if len(set(ids)) != len(ids) or any(j not in head or head[j] == head[w] for j in ids) or linked[w] & set(ids) or offensive & set(ids):
@@ -140,6 +149,12 @@ class Check:
                 self.bad("the gap of a sentence is a whole word", (i, texts[w], used))
             if not 0 <= fit <= 100:
                 self.bad("fit is a percentage", i)
+        self.none("sentences are in the print of today", "SELECT id FROM example WHERE text GLOB '*[ſꝛ¶]*' OR text LIKE '%[…]%'")
+        in_context = {r[0] for r in self.db.execute("SELECT word FROM example WHERE near IS NOT NULL")}
+        shows_use = {w for w, text in self.db.execute("SELECT word, text FROM example WHERE fit >= 25 AND form IS NOT 0") if len(text) <= 170 and len(re.findall(r"[^\W\d_]+(?:['’-][^\W\d_]+)*", text)) >= 6}
+        for w, flags, misuse in self.db.execute("SELECT id, flags, misuse FROM word"):
+            if bool(flags & 8) != (w in in_context or len(numbers(misuse)) >= 2 and w in shows_use):
+                self.bad("a word is marked when it can be asked in context", texts[w])
         self.none("the meaning of a sentence exists", "SELECT e.id FROM example e WHERE sense IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sense s WHERE s.word = e.word AND s.ord = e.sense)")
         gaps = collections.defaultdict(list)
         for p, start, length, w in self.db.execute("SELECT passage, start, length, word FROM gap ORDER BY passage, start"):
@@ -190,24 +205,35 @@ class Check:
         share = lambda sql: round(100 * self.one(sql) / heads, 1)
         c["Core families with a sentence, %"] = share("SELECT count(*) FROM word w WHERE head = id AND tier = 0 AND EXISTS (SELECT 1 FROM example WHERE word = w.id)")
         c["Core families with a gap question, %"] = share("SELECT count(*) FROM word w WHERE head = id AND tier = 0 AND EXISTS (SELECT 1 FROM example WHERE word = w.id AND near IS NOT NULL)")
+        c["Core families asked in context, %"] = share("SELECT count(*) FROM word WHERE head = id AND tier = 0 AND flags & 8")
+        c["words with an opposite to ask"] = self.one("SELECT count(*) FROM word WHERE head = id AND length(against) > 0")
         c["Core families with a misuse question, %"] = share("SELECT count(*) FROM word WHERE head = id AND tier = 0 AND misuse IS NOT NULL")
         c["Core families with a definition that gives the word away, %"] = share("SELECT count(*) FROM word WHERE head = id AND tier = 0 AND leaks > 0")
 
 
+def check(path):
+    db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    c = Check(db)
+    for part in (c.tables, c.words, c.options, c.sentences, c.the_rest, c.facts, c.count):
+        part()
+    db.close()
+    return c
+
+
 def main():
-    packed = os.path.join(HERE, "lexicon.sqlite.xz")
-    size = os.path.getsize(packed)
-    with tempfile.TemporaryDirectory() as folder:
-        path = os.path.join(folder, "lexicon.sqlite")
-        with lzma.open(packed) as f, open(path, "wb") as g:
-            while piece := f.read(1 << 22):
-                g.write(piece)
-        db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
-        c = Check(db)
-        for part in (c.tables, c.words, c.options, c.sentences, c.the_rest, c.facts, c.count):
-            part()
-        c.counts["compressed, MB"], c.counts["unpacked, MB"] = round(size / 1e6, 1), round(os.path.getsize(path) / 1e6, 1)
-        db.close()
+    given = [a for a in sys.argv[1:] if not a.startswith("--")]
+    file = given[0] if given else os.path.join(HERE, "lexicon.sqlite.xz")
+    size = os.path.getsize(file)
+    if file.endswith(".xz"):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "lexicon.sqlite")
+            with lzma.open(file) as f, open(path, "wb") as g:
+                while piece := f.read(1 << 22):
+                    g.write(piece)
+            c = check(path)
+            c.counts["compressed, MB"], c.counts["unpacked, MB"] = round(size / 1e6, 1), round(os.path.getsize(path) / 1e6, 1)
+    else:
+        c, size = check(file), 0
     if size > LARGEST:
         c.bad("the file is small enough for git", size)
     if "--json" in sys.argv:

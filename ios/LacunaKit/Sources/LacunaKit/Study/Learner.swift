@@ -1,9 +1,10 @@
 import Foundation
 
 /// The person who learns: their answers, their level, and where each word stands because of them.
+/// It holds no file. Everything that changes it returns what has to be saved.
 public struct Learner: Sendable {
     public let lexicon: Lexicon
-    public let store: ProgressStore
+    public let bank: WordBank
     public let calendar: Calendar
     public private(set) var records: [WordID: WordRecord] = [:]
     public private(set) var cards: [WordID: Card] = [:]
@@ -12,23 +13,31 @@ public struct Learner: Sendable {
     public private(set) var level: Level
     public private(set) var threshold = AssumedThreshold()
     public private(set) var pace = Pace()
-    /// Days with at least one answer, as midnights.
-    public private(set) var activeDays: Set<Date> = []
+    /// How many answers were given on each day. The days are midnights.
+    public private(set) var days: [Date: Int] = [:]
+    /// Right answers and all answers of each kind.
+    public private(set) var scores: [Kind: Score] = [:]
     public private(set) var settings: Settings
 
+    public struct Score: Equatable, Sendable {
+        public var right = 0
+        public var asked = 0
+        public var share: Double { asked == 0 ? 0 : Double(right) / Double(asked) }
+    }
+
     /// Works everything out from the kept answers. Words that are not in this version of the word database wait in the file.
-    public init(lexicon: Lexicon, store: ProgressStore, bank: WordBank, calendar: Calendar) throws {
+    public init(lexicon: Lexicon, bank: WordBank, calendar: Calendar, saved: SavedProgress = SavedProgress()) {
         self.lexicon = lexicon
-        self.store = store
+        self.bank = bank
         self.calendar = calendar
-        settings = try store.value(Settings.self, for: "settings") ?? Settings()
-        for card in try store.cards() { if let id = lexicon.number(of: card.word) { cards[id] = card } }
-        skipped = Set(try store.marks().filter { $0.value == .skipped }.keys.compactMap(lexicon.number))
-        var evidence: [Evidence] = []
+        settings = saved.settings
+        for card in saved.cards { if let id = lexicon.number(of: card.word) { cards[id] = card } }
+        skipped = Set(saved.marks.filter { $0.value == .skipped }.keys.compactMap(lexicon.number))
         model = LevelModel(bank: bank)
         level = model.level()
-        for answer in try store.answers() {
-            if let found = Self.evidence(answer, before: lexicon.number(of: answer.word).flatMap { records[$0] }, in: lexicon) { evidence.append(found) }
+        var evidence: [Evidence] = []
+        for answer in saved.answers {
+            if let found = self.evidence(answer) { evidence.append(found) }
             keep(answer)
         }
         if !evidence.isEmpty {
@@ -39,8 +48,6 @@ public struct Learner: Sendable {
 
     // MARK: where words stand
 
-    public func hasContext(_ id: WordID) -> Bool { lexicon.hasContext(id) }
-
     /// The chance that a word is known, from the level and from everything answered about it.
     public func belief(_ id: WordID) -> Double {
         let chance = level.chance(of: id, in: lexicon)
@@ -50,9 +57,9 @@ public struct Learner: Sendable {
     public func status(of id: WordID) -> Status {
         if skipped.contains(id) { return .skipped }
         let record = records[id]
-        if cards[id] != nil { return record?.isMastered(settings.bar, hasContext: hasContext(id)) == true ? .mastered : .learning }
+        if cards[id] != nil { return record?.isMastered(settings.bar, hasContext: lexicon.hasContext(id)) == true ? .mastered : .learning }
         guard let record else { return level.answers > 0 && level.chance(of: id, in: lexicon) >= threshold.value ? .assumed : .new }
-        if record.isProven(settings.bar, hasContext: hasContext(id)) { return .known }
+        if record.isProven(settings.bar, hasContext: lexicon.hasContext(id)) { return .known }
         if belief(id) >= threshold.value { return record.claim == true ? .claimed : .assumed }
         return record.claim == true || !record.rightKinds.isEmpty ? .checking : .new
     }
@@ -60,10 +67,14 @@ public struct Learner: Sendable {
     /// A gap that is certain: the user said so or missed it, so no check is needed before its lesson.
     public func isCertainGap(_ id: WordID) -> Bool { records[id].map { $0.wasMissed || $0.claim == false } ?? false }
 
-    /// Whether a word is one to master: in a chosen set, and the head of its family unless derived words count too.
-    public func isStudied(_ id: WordID) -> Bool {
-        settings.tiers.contains(lexicon.tier(id)) && (settings.includesDerived || lexicon.isHead(id)) && (settings.includesOffensive || !lexicon.isOffensive(id))
-    }
+    /// In a chosen set, and not hidden.
+    func isWanted(_ id: WordID) -> Bool { settings.tiers.contains(lexicon.tier(id)) && (settings.includesOffensive || !lexicon.isOffensive(id)) }
+
+    /// Whether a word is one to master: wanted, and the head of its family unless derived words count too.
+    public func isStudied(_ id: WordID) -> Bool { isWanted(id) && (settings.includesDerived || lexicon.isHead(id)) }
+
+    /// The word that is studied for this one: itself, or the head of its family.
+    public func studied(for id: WordID) -> WordID { settings.includesDerived || cards[id] != nil ? id : lexicon.head(id) }
 
     public func funnel() -> Funnel {
         var counts: [Status: Int] = [:], words = 0, families = 0
@@ -76,24 +87,40 @@ public struct Learner: Sendable {
         return Funnel(words: words, families: families, counts: counts)
     }
 
+    /// The families of the Core set that are known now: the level, corrected by what was proven, missed and learned.
+    public func known(_ now: Date) -> Estimate {
+        var shift = 0.0
+        for id in Set(records.keys).union(cards.keys) where lexicon.isHead(id) && lexicon.tier(id) == .core {
+            let chance = level.chance(of: id, in: lexicon)
+            if let card = cards[id] {
+                shift += FSRS.recall(card.memory, after: calendar.days(from: card.last, to: now)) - chance
+            } else {
+                shift += belief(id) - chance
+            }
+        }
+        let total = Double(bank.total)
+        func inside(_ x: Double) -> Double { min(total, max(0, x + shift)) }
+        return Estimate(total: bank.total, known: inside(level.known), low: inside(level.low), high: inside(level.high))
+    }
+
     /// Words to study, those first that are met most often without being known.
     public func gaps() -> [WordID] {
-        lexicon.ids.filter { isStudied($0) && !status(of: $0).isDone && cards[$0] == nil }
+        lexicon.ids.filter { isStudied($0) && cards[$0] == nil && !status(of: $0).isDone }
             .map { ($0, lexicon.usefulness($0) + log10(1 - min(0.999, belief($0)))) }
             .sorted { ($0.1, $1.0) > ($1.1, $0.0) }.map(\.0)
     }
 
-    /// Words of the list that the user can sort by hand, the most common first.
-    public func unsorted(limit: Int, after: Set<WordID> = []) -> [WordID] {
-        Array(lexicon.ids.lazy.filter { isStudied($0) && records[$0] == nil && cards[$0] == nil && !after.contains($0) && status(of: $0) == .new }.prefix(limit))
+    /// Words of the list that nothing is known about, the most common first. For sorting by hand.
+    public func unsorted(limit: Int) -> [WordID] {
+        Array(lexicon.ids.lazy.filter { isStudied($0) && records[$0] == nil && status(of: $0) == .new }.prefix(limit))
     }
 
-    /// Words taken off the list without proof, a few of the least certain ones among a random choice.
-    public func toVerify(_ count: Int, _ random: inout some RandomNumberGenerator) -> [WordID] {
+    /// Words that were taken off the list without proof: the least certain ones of a random choice.
+    public func unproven(_ count: Int, _ random: inout some RandomNumberGenerator) -> [WordID] {
         var found: [WordID: Double] = [:]
         for _ in 0..<count * 60 where found.count < count * 8 {
-            let id = Int.random(in: 1...max(1, lexicon.count), using: &random)
-            guard id <= lexicon.count, isStudied(id), found[id] == nil, records[id]?.rightKinds.isEmpty ?? true else { continue }
+            let id = Int.random(in: lexicon.ids, using: &random)
+            guard isStudied(id), found[id] == nil, records[id]?.rightKinds.isEmpty ?? true else { continue }
             let status = status(of: id)
             if status == .assumed || status == .claimed { found[id] = belief(id) }
         }
@@ -103,7 +130,7 @@ public struct Learner: Sendable {
     /// Taught words whose day has come, those most likely to be forgotten first.
     public func due(_ now: Date) -> [WordID] {
         let end = calendar.day(1, after: now)
-        return cards.filter { $0.value.due < end && isStudied($0.key) && !skipped.contains($0.key) }
+        return cards.filter { $0.value.due < end && isWanted($0.key) && !skipped.contains($0.key) }
             .map { ($0.key, FSRS.recall($0.value.memory, after: calendar.days(from: $0.value.last, to: now))) }
             .sorted { ($0.1, $0.0) < ($1.1, $1.0) }.map(\.0)
     }
@@ -111,82 +138,85 @@ public struct Learner: Sendable {
     /// Days in a row with an answer, up to today or yesterday.
     public func streak(_ now: Date) -> Int {
         var day = calendar.startOfDay(for: now), count = 0
-        if !activeDays.contains(day) { day = calendar.day(-1, after: day) }
-        while activeDays.contains(day) {
+        if days[day] == nil { day = calendar.day(-1, after: day) }
+        while days[day] != nil {
             count += 1
             day = calendar.day(-1, after: day)
         }
         return count
     }
 
-    // MARK: changes, each saved at once
+    // MARK: changes
 
-    /// Keeps an answer, moves the schedule of the word when it has one, and learns about the level.
-    public mutating func add(_ answer: Answer) throws {
-        let id = lexicon.number(of: answer.word)
-        var card = id.flatMap { cards[$0] }
-        if let old = card, answer.kind.skill != nil {
-            let memory = FSRS(retention: settings.retention).review(old.memory, answer.grade, after: calendar.days(from: old.last, to: answer.date))
-            card = Card(word: old.word, memory: memory, last: answer.date, due: calendar.day(FSRS(retention: settings.retention).interval(memory), after: answer.date), taught: old.taught)
+    /// Keeps an answer, moves the schedule of the word when it was taught, and learns about the level.
+    public mutating func add(_ answer: Answer) -> [Change] {
+        var changes = [Change.answer(answer)]
+        if let id = lexicon.number(of: answer.word), let old = cards[id], answer.kind.skill != nil {
+            let scheduler = FSRS(retention: settings.retention)
+            let memory = scheduler.review(old.memory, answer.grade, after: calendar.days(from: old.last, to: answer.date))
+            let card = Card(word: old.word, memory: memory, last: answer.date, due: calendar.day(scheduler.interval(memory), after: answer.date), taught: old.taught)
+            cards[id] = card
+            changes.append(.card(card))
         }
-        try store.together {
-            try store.add([answer])
-            if let card { try store.save(card) }
-        }
-        if let id, let card { cards[id] = card }
-        if let evidence = Self.evidence(answer, before: id.flatMap { records[$0] }, in: lexicon), id.map({ cards[$0] == nil }) ?? true {
+        if let evidence = evidence(answer) {
             model.add(evidence)
             level = model.level()
         }
         keep(answer)
+        return changes
     }
 
     /// Notes that a lesson was read. The word returns tomorrow at the latest.
-    public mutating func teach(_ id: WordID, at date: Date) throws {
-        guard cards[id] == nil else { return }
+    public mutating func teach(_ id: WordID, at date: Date) -> [Change] {
+        guard cards[id] == nil else { return [] }
         let scheduler = FSRS(retention: settings.retention), memory = scheduler.review(nil, .again, after: 0)
         let card = Card(word: lexicon.text(id), memory: memory, last: date, due: calendar.day(scheduler.interval(memory), after: date), taught: date)
-        try store.save(card)
         cards[id] = card
+        return [.card(card)]
     }
 
-    public mutating func skip(_ id: WordID, _ skip: Bool) throws {
-        try store.set(skip ? .skipped : nil, for: lexicon.text(id))
+    public mutating func skip(_ id: WordID, _ skip: Bool) -> [Change] {
         if skip { skipped.insert(id) } else { skipped.remove(id) }
+        return [.mark(lexicon.text(id), skip ? .skipped : nil)]
     }
 
-    public mutating func change(_ settings: Settings) throws {
-        try store.set(settings, for: "settings")
+    public mutating func change(_ settings: Settings) -> [Change] {
         self.settings = settings
+        return [.settings(settings)]
     }
 
-    /// Takes back the last "I know it" or "I don't know it" about a word.
-    public mutating func takeBackClaim(_ id: WordID) throws {
-        try store.removeClaims(of: lexicon.text(id))
-        records[id] = nil
-        for answer in try store.answers(of: lexicon.text(id)) { records[id, default: WordRecord()].add(answer, calendar: calendar) }
-    }
-
-    /// Keeps the numbers of today for the chart.
-    public func note(_ now: Date) throws {
-        let mastered = cards.keys.count { status(of: $0) == .mastered }
-        try store.save(DayNote(day: calendar.startOfDay(for: now), known: level.known, low: level.low, high: level.high, mastered: mastered, learning: cards.count - mastered))
+    /// The numbers of today, for the chart.
+    public func note(_ now: Date) -> DayNote {
+        let mastered = cards.keys.count { status(of: $0) == .mastered }, known = known(now)
+        return DayNote(day: calendar.startOfDay(for: now), known: known.known, low: known.low, high: known.high, mastered: mastered, learning: cards.count - mastered)
     }
 
     private mutating func keep(_ answer: Answer) {
-        activeDays.insert(calendar.startOfDay(for: answer.date))
+        days[calendar.startOfDay(for: answer.date), default: 0] += 1
         pace.add(answer)
+        if answer.kind != .claim, answer.kind != .madeUp {
+            scores[answer.kind, default: Score()].asked += 1
+            scores[answer.kind, default: Score()].right += answer.isRight ? 1 : 0
+        }
         guard let id = lexicon.number(of: answer.word) else { return }
         if answer.place == .assumedCheck { threshold.add(answer.isRight) }
         records[id, default: WordRecord()].add(answer, calendar: calendar)
     }
 
     /// What an answer says about the level: only the first claim and the first question about a word, before anything was taught.
-    private static func evidence(_ answer: Answer, before record: WordRecord?, in lexicon: Lexicon) -> Evidence? {
+    private func evidence(_ answer: Answer) -> Evidence? {
         if answer.kind == .madeUp { return .madeUp(claimed: !answer.isRight) }
-        guard let id = lexicon.number(of: answer.word) else { return nil }
-        if answer.kind == .claim { return record == nil ? .claim(difficulty: lexicon.difficulty(id), field: lexicon.field(id), known: answer.isRight) : nil }
+        guard let id = lexicon.number(of: answer.word), cards[id].map({ answer.date < $0.taught }) ?? true else { return nil }
+        let record = records[id], difficulty = lexicon.difficulty(id), field = lexicon.field(id)
+        if answer.kind == .claim { return record == nil ? .claim(difficulty: difficulty, field: field, known: answer.isRight) : nil }
         guard answer.kind.skill == .meaning, record.map({ $0.right + $0.wrong == 0 && $0.claim != false }) ?? true else { return nil }
-        return .question(difficulty: lexicon.difficulty(id), field: lexicon.field(id), right: answer.isRight, luck: answer.kind.luck, claimed: record?.claim == true)
+        return .question(difficulty: difficulty, field: field, right: answer.isRight, luck: answer.kind.luck, claimed: record?.claim == true)
     }
+}
+
+/// How many families are known, and the range that holds the truth nine times out of ten.
+public struct Estimate: Equatable, Sendable {
+    public let total: Int
+    public let known: Double, low: Double, high: Double
+    public var share: Double { known / Double(max(1, total)) }
 }

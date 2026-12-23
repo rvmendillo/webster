@@ -62,6 +62,12 @@ public enum Backup {
         }
     }
 
+    /// Keeps the newest seven copies. Only files with exactly our kind of name are touched.
+    static func removeOldCopies(in folder: URL) throws {
+        let copies = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.wholeMatch(of: /Lacuna \d{4}-\d\d-\d\d\.lacuna/) != nil }.sorted()
+        for name in copies.dropLast(7) { try FileManager.default.removeItem(at: folder.appendingPathComponent(name)) }
+    }
+
     private static func open<T>(copyOf url: URL, _ read: (Database) throws -> T) throws -> T {
         let database: Database
         do { database = try Database(path: url.path, mode: .readOnly) } catch is DatabaseError { throw BackupError.notOurs }

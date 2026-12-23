@@ -45,96 +45,38 @@ public final class ProgressStore: Sendable {
 
     public func close() { database.close() }
 
-    // MARK: answers
+    // MARK: writing
 
-    public func add(_ answers: [Answer]) throws {
-        try database.transaction {
-            for a in answers {
-                try database.run("INSERT INTO answer (word, kind, right, hard, seconds, at, place) VALUES (?,?,?,?,?,?,?)", .text(a.word), .int(a.kind.rawValue), .int(a.isRight ? 1 : 0),
-                                 .int(a.wasHard ? 1 : 0), .real(a.seconds), .real(a.date.timeIntervalSince1970), .int(a.place.rawValue))
-            }
-        }
+    /// Writes all of these changes, or, when it throws, none of them.
+    public func save(_ changes: [Change]) throws {
+        try database.transaction { for change in changes { try write(change) } }
     }
 
-    /// Every answer, oldest first. Kinds from a later version of the app are left out.
-    public func answers() throws -> [Answer] {
-        try database.rows("SELECT word, kind, right, hard, seconds, at, place FROM answer ORDER BY at, id", read: Self.answer).compactMap { $0 }
-    }
-
-    public func answers(of word: String) throws -> [Answer] {
-        try database.rows("SELECT word, kind, right, hard, seconds, at, place FROM answer WHERE word = ? ORDER BY at, id", .text(word), read: Self.answer).compactMap { $0 }
-    }
-
-    /// The only answers that can be taken back: what the user said about a word when sorting (Undo).
-    func removeClaims(of word: String) throws {
-        try database.run("DELETE FROM answer WHERE word = ? AND kind = ? AND place = ?", .text(word), .int(Kind.claim.rawValue), .int(Answer.Place.quickSort.rawValue))
-    }
-
-    private static func answer(_ row: Row) -> Answer? {
-        guard let kind = Kind(rawValue: row.int(1)), let place = Answer.Place(rawValue: row.int(6)) else { return nil }
-        return Answer(word: row.text(0), kind: kind, isRight: row.int(2) != 0, wasHard: row.int(3) != 0, seconds: row.real(4), date: Date(timeIntervalSince1970: row.real(5)), place: place)
-    }
-
-    // MARK: cards and marks
-
-    public func save(_ card: Card) throws {
-        try database.run("INSERT OR REPLACE INTO card VALUES (?,?,?,?,?,?)", .text(card.word), .real(card.memory.stability), .real(card.memory.difficulty),
-                         .real(card.last.timeIntervalSince1970), .real(card.due.timeIntervalSince1970), .real(card.taught.timeIntervalSince1970))
-    }
-
-    public func cards() throws -> [Card] {
-        try database.rows("SELECT word, stability, difficulty, last, due, taught FROM card") {
-            Card(word: $0.text(0), memory: Memory(stability: $0.real(1), difficulty: $0.real(2)), last: Date(timeIntervalSince1970: $0.real(3)),
-                 due: Date(timeIntervalSince1970: $0.real(4)), taught: Date(timeIntervalSince1970: $0.real(5)))
-        }
-    }
-
-    public func set(_ mark: Mark?, for word: String) throws {
-        if let mark {
+    private func write(_ change: Change) throws {
+        switch change {
+        case .answer(let a):
+            try database.run("INSERT INTO answer (word, kind, right, hard, seconds, at, place) VALUES (?,?,?,?,?,?,?)", .text(a.word), .int(a.kind.rawValue), .int(a.isRight ? 1 : 0),
+                             .int(a.wasHard ? 1 : 0), .real(a.seconds), .date(a.date), .int(a.place.rawValue))
+        case .takeBack(let a):
+            try database.run("DELETE FROM answer WHERE word = ? AND kind = ? AND place = ? AND at = ?", .text(a.word), .int(a.kind.rawValue), .int(a.place.rawValue), .date(a.date))
+        case .card(let card):
+            try database.run("INSERT OR REPLACE INTO card VALUES (?,?,?,?,?,?)", .text(card.word), .real(card.memory.stability), .real(card.memory.difficulty), .date(card.last), .date(card.due), .date(card.taught))
+        case .mark(let word, let mark?):
             try database.run("INSERT OR REPLACE INTO mark VALUES (?,?)", .text(word), .int(mark.rawValue))
-        } else {
+        case .mark(let word, nil):
             try database.run("DELETE FROM mark WHERE word = ?", .text(word))
+        case .result(let r):
+            try database.run("INSERT INTO result (test, at, seconds, right, asked, low, high, missed) VALUES (?,?,?,?,?,?,?,?)", .text(r.test), .date(r.date), .real(r.seconds), .int(r.right),
+                             .int(r.asked), Value(r.low), Value(r.high), .text(r.missed.joined(separator: "\n")))
+        case .day(let note):
+            try database.run("INSERT OR REPLACE INTO day VALUES (?,?,?,?,?,?)", .date(note.day), .real(note.known), .real(note.low), .real(note.high), .int(note.mastered), .int(note.learning))
+        case .settings(let settings): try set(settings, for: "settings")
+        case .session(let session): try set(session, for: "session")
+        case .quota(let quota): try set(quota, for: "quota")
         }
     }
 
-    public func marks() throws -> [String: Mark] {
-        Dictionary(uniqueKeysWithValues: try database.rows("SELECT word, mark FROM mark") { ($0.text(0), Mark(rawValue: $0.int(1))) }.compactMap { word, mark in mark.map { (word, $0) } })
-    }
-
-    // MARK: results and days
-
-    public func add(_ result: TestResult) throws {
-        try database.run("INSERT INTO result (test, at, seconds, right, asked, low, high, missed) VALUES (?,?,?,?,?,?,?,?)", .text(result.test), .real(result.date.timeIntervalSince1970),
-                         .real(result.seconds), .int(result.right), .int(result.asked), Value(result.low), Value(result.high), .text(result.missed.joined(separator: "\n")))
-    }
-
-    /// Every result, newest first.
-    public func results() throws -> [TestResult] {
-        try database.rows("SELECT id, test, at, seconds, right, asked, low, high, missed FROM result ORDER BY at DESC, id DESC") {
-            TestResult(id: $0.int(0), test: $0.text(1), date: Date(timeIntervalSince1970: $0.real(2)), seconds: $0.real(3), right: $0.int(4), asked: $0.int(5),
-                       low: $0.optionalReal(6), high: $0.optionalReal(7), missed: $0.text(8).split(separator: "\n").map(String.init))
-        }
-    }
-
-    public func save(_ note: DayNote) throws {
-        try database.run("INSERT OR REPLACE INTO day VALUES (?,?,?,?,?,?)", .real(note.day.timeIntervalSince1970), .real(note.known), .real(note.low), .real(note.high),
-                         .int(note.mastered), .int(note.learning))
-    }
-
-    public func days() throws -> [DayNote] {
-        try database.rows("SELECT day, known, low, high, mastered, learning FROM day ORDER BY day") {
-            DayNote(day: Date(timeIntervalSince1970: $0.real(0)), known: $0.real(1), low: $0.real(2), high: $0.real(3), mastered: $0.int(4), learning: $0.int(5))
-        }
-    }
-
-    // MARK: settings and the open session
-
-    /// Reads a value that was stored under a name. A value that cannot be read counts as missing.
-    public func value<T: Decodable>(_ type: T.Type, for key: String) throws -> T? {
-        try database.first("SELECT value FROM setting WHERE key = ?", .text(key)) { try? JSONDecoder().decode(type, from: Data($0.text(0).utf8)) } ?? nil
-    }
-
-    public func set(_ value: (some Encodable)?, for key: String) throws {
+    private func set(_ value: (some Encodable)?, for key: String) throws {
         guard let value else {
             try database.run("DELETE FROM setting WHERE key = ?", .text(key))
             return
@@ -142,6 +84,84 @@ public final class ProgressStore: Sendable {
         try database.run("INSERT OR REPLACE INTO setting VALUES (?,?)", .text(key), .text(String(decoding: try JSONEncoder().encode(value), as: UTF8.self)))
     }
 
-    /// Everything in `body` is kept, or nothing is.
-    public func together(_ body: () throws -> Void) throws { try database.transaction(body) }
+    // MARK: reading
+
+    /// Everything the learner is made from.
+    public func progress() throws -> SavedProgress {
+        SavedProgress(answers: try answers(), cards: try cards(), marks: try marks(), settings: try value(Settings.self, for: "settings") ?? Settings())
+    }
+
+    public func session() throws -> Session? { try value(Session.self, for: "session") }
+    public func quota() throws -> MerriamWebster.Quota { try value(MerriamWebster.Quota.self, for: "quota") ?? .init() }
+
+    /// Every answer, oldest first. Kinds from a later version of the app are left out.
+    public func answers() throws -> [Answer] {
+        try database.rows("SELECT word, kind, right, hard, seconds, at, place FROM answer ORDER BY at, id") { row in
+            guard let kind = Kind(rawValue: row.int(1)), let place = Answer.Place(rawValue: row.int(6)) else { return nil }
+            return Answer(word: row.text(0), kind: kind, isRight: row.int(2) != 0, wasHard: row.int(3) != 0, seconds: row.real(4), date: row.date(5), place: place)
+        }.compactMap { $0 }
+    }
+
+    public func cards() throws -> [Card] {
+        try database.rows("SELECT word, stability, difficulty, last, due, taught FROM card") {
+            Card(word: $0.text(0), memory: Memory(stability: $0.real(1), difficulty: $0.real(2)), last: $0.date(3), due: $0.date(4), taught: $0.date(5))
+        }
+    }
+
+    public func marks() throws -> [String: Mark] {
+        Dictionary(uniqueKeysWithValues: try database.rows("SELECT word, mark FROM mark") { ($0.text(0), Mark(rawValue: $0.int(1))) }.compactMap { word, mark in mark.map { (word, $0) } })
+    }
+
+    /// Every result, newest first.
+    public func results() throws -> [TestResult] {
+        try database.rows("SELECT id, test, at, seconds, right, asked, low, high, missed FROM result ORDER BY at DESC, id DESC") {
+            TestResult(id: $0.int(0), test: $0.text(1), date: $0.date(2), seconds: $0.real(3), right: $0.int(4), asked: $0.int(5),
+                       low: $0.optionalReal(6), high: $0.optionalReal(7), missed: $0.text(8).split(separator: "\n").map(String.init))
+        }
+    }
+
+    public func days() throws -> [DayNote] {
+        try database.rows("SELECT day, known, low, high, mastered, learning FROM day ORDER BY day") {
+            DayNote(day: $0.date(0), known: $0.real(1), low: $0.real(2), high: $0.real(3), mastered: $0.int(4), learning: $0.int(5))
+        }
+    }
+
+    /// Reads a value that was stored under a name. A value that cannot be read counts as missing.
+    private func value<T: Decodable>(_ type: T.Type, for key: String) throws -> T? {
+        try database.first("SELECT value FROM setting WHERE key = ?", .text(key)) { try? JSONDecoder().decode(type, from: Data($0.text(0).utf8)) } ?? nil
+    }
+}
+
+extension Value {
+    static func date(_ date: Date) -> Value { .real(date.timeIntervalSince1970) }
+}
+
+extension Row {
+    func date(_ column: Int32) -> Date { Date(timeIntervalSince1970: real(column)) }
+}
+
+/// One thing to write to the progress file.
+public enum Change: Equatable, Sendable {
+    case answer(Answer)
+    /// Undo, right after sorting a word by hand. No other answer is ever removed.
+    case takeBack(Answer)
+    case card(Card)
+    case mark(String, Mark?)
+    case result(TestResult)
+    case day(DayNote)
+    case settings(Settings)
+    case session(Session?)
+    case quota(MerriamWebster.Quota)
+}
+
+/// What the learner is made from when the app opens.
+public struct SavedProgress: Sendable {
+    public var answers: [Answer]
+    public var cards: [Card]
+    public var marks: [String: Mark]
+    public var settings: Settings
+
+    public init(answers: [Answer] = [], cards: [Card] = [], marks: [String: Mark] = [:], settings: Settings = Settings()) {
+        (self.answers, self.cards, self.marks, self.settings) = (answers, cards, marks, settings)
+    }
 }

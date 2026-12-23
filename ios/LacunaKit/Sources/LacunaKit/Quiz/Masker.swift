@@ -16,7 +16,7 @@ struct Masker {
 
     let lexicon: Lexicon
 
-    struct Token {
+    struct Token: Equatable {
         let text: String
         /// Counted in Unicode scalars, like every place in the database.
         let range: Range<Int>
@@ -44,40 +44,60 @@ struct Masker {
         Set(tokens(text).map { $0.text.lowercased() }.filter { $0.count > 1 && !stop.contains($0) })
     }
 
-    /// The words of a text that give `id` away.
-    func pieces(in text: String, givingAway id: WordID) -> [Token] {
+    /// Whether enough is left of a text to answer a question about it.
+    static func saysEnough(_ text: String) -> Bool { contentWords(text).count >= 3 }
+
+    /// The words of a text that give `id` away, each with the piece of spelling it shares with the word.
+    func pieces(in text: String, givingAway id: WordID) -> [(token: Token, shared: String)] {
         let low = lexicon.text(id).lowercased(), head = lexicon.head(id)
-        return Self.tokens(text).filter { gives($0.text.lowercased(), low: low, head: head) }
+        return Self.tokens(text).compactMap { token in piece(token.text.lowercased(), low, head).map { (token, $0) } }
     }
 
-    private func gives(_ token: String, low: String, head: WordID) -> Bool {
-        if token == low { return true }
-        if Self.stop.contains(token) { return false }
-        if let id = lexicon.lookUp(token), lexicon.head(id) == head { return true }
-        if token.count >= 4, low.contains(token) || low.count >= 4 && token.contains(low) { return true }
-        if token.count == 3 {
-            let rest = low.hasPrefix(token) ? low.dropFirst(3).drop { $0 == "-" } : low.hasSuffix(token) ? low.dropLast(3) : ""
-            if !rest.isEmpty, lexicon.number(of: rest.hasSuffix("-") ? String(rest.dropLast()) : String(rest)) != nil { return true }
+    private func piece(_ token: String, _ low: String, _ head: WordID) -> String? {
+        if Self.stop.contains(token), token != low { return nil }
+        if let found = shared(token, low) { return found }
+        guard let base = lexicon.lookUp(token) else { return nil }
+        // a relative may look different: "went" for "go"
+        return shared(lexicon.text(base).lowercased(), low) ?? (lexicon.head(base) == head ? token : nil)
+    }
+
+    private func shared(_ token: String, _ low: String) -> String? {
+        if token.count >= 4, low.contains(token) { return token }
+        if low.count >= 4, token.contains(low) { return low }
+        if token.count == 3 { // "tea" and "pot" in "teapot", but not "art" in "party"
+            if low.hasPrefix(token), isWord(low.dropFirst(3).drop { $0 == "-" }) || low.hasSuffix(token), isWord(Substring(low.dropLast(3).replacing(/-+$/, with: ""))) { return token }
         }
-        let shared = low.commonPrefix(with: token).count
-        if shared >= 5, Double(shared) >= 0.65 * Double(min(low.count, token.count)) { return true }
-        return token.split { $0 == "-" || $0 == "'" || $0 == "’" }.contains { $0.count >= 4 && !Self.stop.contains(String($0)) && low.contains($0) }
+        let parts = low.split(separator: "-").map(String.init)
+        for part in [low] + (parts.count > 1 ? parts : []) { // "improving" and "self-improvement", "Christianity" and "dechristianize"
+            let one = Self.start(of: token, within: part), other = Self.start(of: part, within: token), longest = other.count > one.count ? other : one
+            if longest.count >= 5, Double(longest.count) >= 0.65 * Double(min(token.count, part.count)) { return longest }
+        }
+        return token.split { $0 == "-" || $0 == "'" || $0 == "’" }.map(String.init).filter { $0.count >= 4 && !Self.stop.contains($0) && low.contains($0) }.max { $0.count < $1.count }
+    }
+
+    private func isWord(_ text: Substring) -> Bool { lexicon.number(of: String(text)) != nil }
+
+    /// The longest start of `a` that is found anywhere in `b`.
+    static func start(of a: String, within b: String) -> String {
+        let (x, y) = (Array(a.utf8), Array(b.utf8))
+        var longest = 0
+        for i in y.indices {
+            var k = 0
+            while k < x.count, i + k < y.count, x[k] == y[i + k] { k += 1 }
+            longest = max(longest, k)
+        }
+        return String(decoding: x[..<longest], as: UTF8.self)
     }
 
     /// The text with every giveaway hidden, except pieces that help nobody because each of `others` is spelled with them.
     func hide(_ id: WordID, in text: String, unlessIn others: [WordID] = []) -> (text: String, count: Int) {
-        let found = pieces(in: text, givingAway: id).filter { token in
-            let low = token.text.lowercased()
-            return others.isEmpty || !others.allSatisfy { lexicon.text($0).lowercased().contains(low) }
-        }
+        let spelled = others.map { lexicon.text($0).lowercased() }
+        let found = pieces(in: text, givingAway: id).filter { piece in spelled.isEmpty || !spelled.allSatisfy { $0.contains(piece.shared) } }
         var out = text.unicodeScalars
-        for token in found.reversed() {
+        for (token, _) in found.reversed() {
             let start = out.index(out.startIndex, offsetBy: token.range.lowerBound)
             out.replaceSubrange(start..<out.index(start, offsetBy: token.range.count), with: Self.mask.unicodeScalars)
         }
         return (String(out), found.count)
     }
-
-    /// Whether enough is left of a text to answer a question about it.
-    static func saysEnough(_ text: String) -> Bool { contentWords(text).count >= 3 }
 }

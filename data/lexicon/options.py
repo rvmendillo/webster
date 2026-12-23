@@ -5,7 +5,6 @@ wrong option may also be right. The second is checked on meaning, not only on li
 """
 import collections
 import multiprocessing
-import os
 import re
 
 import numpy as np
@@ -19,30 +18,45 @@ DEAD = {"obsolete", "archaic"}
 CLEAN, SHARED, MASKED = 0, 1, 2
 
 
-def own_pieces(gloss, w, head_of, forms):
-    """The words in a definition that give w away: w itself, a relative, or a part of it."""
+def start_within(a, b):
+    """The longest start of a that is found anywhere in b."""
+    k = next((k for k in range(len(a), 0, -1) if a[:k] in b), 0)
+    return a[:k]
+
+
+def shared_piece(t, w, words):
+    """The piece of spelling by which a word t in a definition points at w, or ""."""
     low = w.lower()
-    family = head_of.get(w, w)
+    if len(t) >= 4 and t in low:
+        return t
+    if len(low) >= 4 and low in t:
+        return low
+    if len(t) == 3 and (low.startswith(t) and low[3:].lstrip("-") in words or low.endswith(t) and low[:-3].rstrip("-") in words):
+        return t  # "tea" and "pot" in "teapot", but not "art" in "party"
+    for part in [low] + [x for x in low.split("-") if x != low]:
+        piece = max(start_within(t, part), start_within(part, t), key=len)
+        if len(piece) >= 5 and len(piece) >= 0.65 * min(len(t), len(part)):
+            return piece  # "improving" and "self-improvement", "Christianity" and "dechristianize"
+    return max((x for x in re.split(r"[-']", t) if len(x) >= 4 and x not in STOP and x in low), key=len, default="")
 
-    def gives_away(t):
+
+def own_pieces(gloss, w, head_of, forms):
+    """The words in a definition that give w away, each with the piece they share with it: w itself, a relative, or a part of it."""
+    low, family, out = w.lower(), head_of.get(w, w), []
+    for t in tokens(gloss):
         if t in STOP and t != low:
-            return False
-        if any(x == low or x == w or head_of.get(x) == family for x in (t, forms.get(t, t))):
-            return True
-        if len(t) >= 4 and (t in low or low in t and len(low) >= 4):
-            return True
-        if len(t) == 3 and (low.startswith(t) and low[3:].lstrip("-") in head_of or low.endswith(t) and low[:-3].rstrip("-") in head_of):
-            return True  # "tea" and "pot" in "teapot", but not "art" in "party"
-        k = len(os.path.commonprefix([t, low]))
-        if k >= 5 and k >= 0.65 * min(len(t), len(low)):
-            return True
-        return any(len(piece) >= 4 and piece not in STOP and piece in low for piece in re.split(r"[-']", t))
-
-    return [t for t in tokens(gloss) if gives_away(t)]
+            continue
+        base = forms.get(t, t)
+        piece = shared_piece(t, w, head_of) or shared_piece(base.lower(), w, head_of)
+        if not piece and any(x == w or head_of.get(x) == family for x in (t, base)):
+            piece = t  # a relative that looks different: "went" for "go"
+        if piece:
+            out.append((t, piece))
+    return out
 
 
 def own_piece(gloss, w, head_of, forms):
-    return next(iter(own_pieces(gloss, w, head_of, forms)), None)
+    return next((t for t, _ in own_pieces(gloss, w, head_of, forms)), None)
 
 
 def cut_length(gloss, longest=150):
@@ -70,12 +84,17 @@ class Options:
         self.sense, self.leak = picked or ({}, {})
         for w in head_of if not picked else ():
             self.pick(w)
-        lemma = collections.defaultdict(set)
+        self.lemmas = collections.defaultdict(set)
+        self.named_by = collections.defaultdict(set)  # the words that give this one as a synonym
         for w, all_senses in senses.all.items():
             for s in all_senses:
                 if s["synset"]:
-                    lemma[s["synset"]].add(w)
-        self.lemmas = lemma
+                    self.lemmas[s["synset"]].add(w)
+                for x in s["syns"]:
+                    self.named_by[self.word(x)].add(w)
+
+    def word(self, spelling):
+        return spelling if spelling in self.head_of else self.forms.get(spelling, spelling)
 
     def pick(self, w):
         """Sets the sense to test, and the piece of its definition that gives the word away, if every definition has one."""
@@ -93,9 +112,9 @@ class Options:
 
     def related(self, w):
         """Every word a dictionary links to w closely enough to make it a doubtful wrong option."""
-        out = {w}
+        out = {w} | self.named_by[w]
         for s in self.senses.all[w]:
-            out |= s["syns"]
+            out |= {self.word(x) for x in s["syns"]}
             if s["synset"]:
                 out |= self.lemmas[s["synset"]]
                 for kind, t in self.synsets[s["synset"]]["relations"]:
@@ -161,10 +180,9 @@ class Options:
             score = near - 0.06 * gap - 0.05 * ratio
         else:
             low, fits = w.lower(), np.zeros(len(near), dtype=bool)
-            for piece in dict.fromkeys(own_pieces(gloss, w, self.head_of, self.forms)):
-                shared = max((p for p in re.split(r"[-']", piece) if len(p) >= 3 and p in low), key=len, default=os.path.commonprefix([piece, low]))
-                if len(shared) >= 3 and self.sharing(table, shared).sum() > fits.sum():
-                    fits = self.sharing(table, shared)  # the piece that most other words have too
+            for piece in dict.fromkeys(piece for _, piece in own_pieces(gloss, w, self.head_of, self.forms)):
+                if len(piece) >= 3 and piece in low and self.sharing(table, piece).sum() > fits.sum():
+                    fits = self.sharing(table, piece)  # the piece that most other words have too
             fits = fits & (near < 0.62)
             score = near - 0.05 * gap
         picks = np.nonzero(fits)[0]
@@ -188,6 +206,32 @@ class Options:
             out.append(c)
             chosen.append(v)
             if len(out) == PER_WORD:
+                break
+        return out
+
+
+    def against(self, w, opposites, rng, most=6):
+        """Wrong options for "the opposite of w": related to w, but not to any of its opposites."""
+        table = self.tables[self.kind(w)]
+        sense = lambda x: self.senses.all[x][self.sense[x]]["gloss"]
+        near = table["vectors"] @ self.vectors.of([sense(w)])[0]
+        far = (table["vectors"] @ self.vectors.of([sense(x) for x in opposites]).T).max(axis=1)
+        gap = np.abs(table["difficulty"] - self.difficulty[w])
+        picks = np.nonzero((near > 0.08) & (near < 0.34) & (far < 0.22) & (gap < 1.8) & table["clean"] & table["plain"])[0]
+        picks = picks[np.argsort(-(near[picks] - 0.06 * gap[picks] + rng.random(len(picks)) * 0.12))][:40]
+        # "undull: not dull" is an opposite of "dull-witted" that no dictionary lists
+        taken = set().union(self.related(w), *(self.related(x) for x in opposites), *(x["ants"] for y in self.related(w) if y in self.head_of for x in self.senses.all[y]))
+        words, ends, out = {w, *opposites}, self.vectors.of([x["gloss"] for y in opposites for x in self.senses.all[y]]), []
+        for row in picks:
+            c = table["words"][row]
+            if c in taken or any(self.head_of[c] == self.head_of[x] for x in (*words, *out)):
+                continue
+            if any(own_pieces(sense(c), x, self.head_of, self.forms) or own_pieces(c, x, self.head_of, self.forms) for x in words):
+                continue
+            if float((self.vectors.of([x["gloss"] for x in self.senses.all[c]]) @ ends.T).max()) > 0.4:
+                continue
+            out.append(c)
+            if len(out) == most:
                 break
         return out
 

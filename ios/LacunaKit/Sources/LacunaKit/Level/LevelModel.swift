@@ -27,6 +27,14 @@ public enum Evidence: Hashable, Sendable {
         }
     }
 
+    var inAnySubject: Evidence {
+        switch self {
+        case .claim(let b, _, let known): .claim(difficulty: b, field: 0, known: known)
+        case .madeUp: self
+        case .question(let b, _, let right, let luck, let claimed): .question(difficulty: b, field: 0, right: right, luck: luck, claimed: claimed)
+        }
+    }
+
     /// How likely this answer is for someone who knows the word with probability `p` and says "I know it" about unknown words at the rate `f`.
     func likelihood(knowing p: Double, falseClaims f: Double) -> Double {
         let slip = 0.02, mistake = 0.03
@@ -108,20 +116,29 @@ public struct LevelModel: Sendable {
         }
         logWeights = weights
         self.sizes = sizes
+        // thousands of answers become a few hundred different ones, so the app opens fast after years of use
+        let weight = Self.trust * min(1, Self.mostAnswers / Double(max(1, evidence.count)))
         var counted: [Evidence: Double] = [:]
-        for e in evidence { counted[e.rounded, default: 0] += 1 }
-        let share = min(1, Self.mostAnswers / Double(max(1, evidence.count)))
-        for (e, n) in counted { apply(e, times: n * share) }
+        for e in evidence {
+            counted[e.rounded.inAnySubject, default: 0] += weight
+            note(e, weight)
+        }
+        for (e, sum) in counted { weigh(e, sum) }
         answers = evidence.count
     }
 
     public mutating func add(_ evidence: Evidence) {
         answers += 1
-        apply(evidence, times: min(1, Self.mostAnswers / Double(answers)))
+        let weight = Self.trust * min(1, Self.mostAnswers / Double(answers))
+        weigh(evidence, weight)
+        note(evidence, weight)
     }
 
-    private mutating func apply(_ evidence: Evidence, times: Double) {
-        let weight = times * Self.trust
+    private mutating func note(_ evidence: Evidence, _ weight: Double) {
+        if let field = evidence.place?.field { byField[field, default: [:]][evidence.rounded, default: 0] += weight }
+    }
+
+    private mutating func weigh(_ evidence: Evidence, _ weight: Double) {
         var i = 0
         let difficulty = evidence.place?.difficulty
         for ability in Self.abilities {
@@ -133,7 +150,6 @@ public struct LevelModel: Sendable {
                 }
             }
         }
-        if let field = evidence.place?.field { byField[field, default: [:]][evidence.rounded, default: 0] += weight }
     }
 
     /// Weights of each ability and slope together, adding up to 1, and the average rate of false claims.
@@ -235,6 +251,12 @@ public struct Level: Sendable {
 
     public func chance(of id: WordID, in lexicon: Lexicon) -> Double {
         chance(difficulty: lexicon.difficulty(id), field: lexicon.field(id))
+    }
+
+    /// The share of the families of one subject that are known.
+    public func share(ofField field: Int, in bank: WordBank) -> Double {
+        let counts = bank.counts[field], table = tables[field] ?? common
+        return zip(counts, table).reduce(0) { $0 + $1.0 * Double($1.1) } / max(1, counts.reduce(0, +))
     }
 
     /// Half the width of the range, as a share of the dictionary.

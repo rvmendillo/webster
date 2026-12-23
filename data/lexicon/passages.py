@@ -7,10 +7,11 @@ from .flags import decent
 from .sentences import stands_alone
 
 GAPS = 6
+NUMBER = re.compile(r"^(?:twen|thir|for|fif|six|seven|eigh|nine)ty\b")
 
 
-def candidates(raw, heads, head_of, difficulty, forms, harsh_forms, form_of_gap, book_name):
-    """Turns harvested paragraphs into passages with possible gaps."""
+def candidates(raw, heads, head_of, difficulty, forms, harsh_forms, form_of_gap, book_name, doubtful=lambda t: False):
+    """Turns harvested paragraphs into passages with possible gaps. doubtful: whether a spelling is often a scanner's mistake."""
     out, seen = [], set()
     for score, book, text, found in raw:
         text = text.replace("’", "'").replace("‘", "'")
@@ -22,7 +23,7 @@ def candidates(raw, heads, head_of, difficulty, forms, harsh_forms, form_of_gap,
             if w not in heads or w in harsh_forms or w[0].isupper() or not stands_alone(text, start, length, w):
                 continue
             b = difficulty[w]
-            if not -3.6 <= b <= 1.6 or text[start].isupper():
+            if not -3.6 <= b <= 1.6 or text[start].isupper() or NUMBER.match(w) or doubtful(text[start:start + length]):
                 continue
             kind = form_of_gap(text, start, length, w, forms.get(w, {}))
             if kind == "variant":

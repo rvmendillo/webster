@@ -84,13 +84,13 @@ extension Learner {
         var planned: [Int: Double] = [:]
         for (id, card) in cards where isStudied(id) && !skipped.contains(id) { planned[max(0, calendar.days(from: now, to: card.due)), default: 0] += 1 }
         // the last four weeks say how regular the days are; a new user gets the benefit of the doubt
-        let first = activeDays.min().map { calendar.days(from: $0, to: now) + 1 } ?? 0, window = min(28, first)
-        let active = (0..<window).count { activeDays.contains(calendar.day(-$0, after: now)) }
+        let first = days.keys.min().map { calendar.days(from: $0, to: now) + 1 } ?? 0, window = min(28, first)
+        let active = (0..<window).count { days[calendar.day(-$0, after: now)] != nil }
         let regularity = (Double(active) + 7 * 0.85) / (Double(window) + 7)
         return Forecast(.init(words: words, unknown: unknown, doubt: min(0.5, 0.08 + level.margin), minutes: Double(minutes ?? settings.minutes), regularity: regularity,
                               planned: planned, pace: pace, retention: settings.retention))
     }
 
     /// The forecast rests on less than a week of use.
-    public func isForecastEarly(_ now: Date) -> Bool { activeDays.count < 7 }
+    public var isForecastEarly: Bool { days.count < 7 }
 }

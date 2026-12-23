@@ -139,6 +139,9 @@ public struct WordPart: Equatable, Sendable, Identifiable {
     public let kind: String
     public let language: String
     public let meaning: String
+
+    /// Without the hint that tells two equal parts apart: "dom- (house)".
+    public var spelling: String { part.replacing(/\s\([^)]*\)/, with: "") }
 }
 
 public struct Passage: Equatable, Sendable, Identifiable {

@@ -31,10 +31,60 @@ def find_word(text, w, forms):
     return None
 
 
+OLD_PRINT = re.compile("[ſꝛꝜ¶†⸝⸺Ↄ⁊ǃ]")  # quotations printed as they were four hundred years ago
+CUT = r"\[(?:…|\.\.\.)\]"
+# letters that scanners of old books take for others: "burled" for "buried", "arid" for "and"
+CONFUSED = [("l", "i"), ("l", "t"), ("e", "c"), ("h", "b"), ("n", "u"), ("rn", "m"), ("ri", "n"), ("cl", "d"), ("li", "h"), ("ii", "u"), ("o", "c"), ("f", "t"), ("v", "y"),
+            ("a", "o"), ("a", "s"), ("in", "m"), ("e", "o"), ("i", "t"), ("g", "q"), ("tl", "d"), ("i", "j")]
+CONFUSED += [(b, a) for a, b in CONFUSED]
+
+
 def fix(text):
-    text = " ".join(text.split()).replace("’", "'").replace("‘", "'")
-    text = re.sub(r"\s+([,.;:!?])", r"\1", text)
-    return text
+    text = " ".join(re.sub("[\u2060\u00ad\u200b]", "", text).split()).replace("’", "'").replace("‘", "'")
+    text = re.sub(rf"^(?:{CUT}|\[\d+\]|-+|[ /])+|(?:{CUT}|[ /])+$", "", text)  # cuts at the ends say nothing
+    text = re.sub(CUT, "…", re.sub(r" ?\[\d+\]", "", text))
+    return re.sub(r"\s+([,.;:!?])", r"\1", text)
+
+
+def scan_error(t, zipf):
+    """True when a rare spelling is one misread letter away from a common word."""
+    limit = max(3.6, zipf.get(t, 0) + 2.2)
+    return any(zipf.get(t[:m.start()] + b + t[m.end():], 0) >= limit for a, b in CONFUSED for m in re.finditer(a, t))
+
+
+def readable(text, known):
+    """False for old print and for a text with two or more spellings that no dictionary has ("deliuer", "vp")."""
+    if OLD_PRINT.search(text):
+        return False
+    strange = {t for m in WORD.finditer(text) if (t := m.group()).islower() and "'" not in t and text[m.end():m.end() + 1] != "." and t not in known
+               and not all(x in known for x in t.split("-"))}
+    return len(strange) < 2
+
+
+BEFORE_NOUN = set("a an the this these those his her its their our my your no each every some any another".split())
+AFTER_NOUN = set("of in on at for from with by and or is was were are that which who had has have as than but into upon when where while will would could should may might must can".split())
+SUBJECT = set("i we you they".split())
+DEGREE = set("very so too more most quite rather extremely".split())
+
+
+def usage(text, start, length, kind):
+    """The parts of speech a word may have in this sentence, or None when its neighbours do not tell."""
+    before, after = WORD.findall(text[:start]), text[start + length:]
+    last = before[-1].lower() if before and text[:start].endswith(" ") else ""
+    following = re.match(r" ([A-Za-z']+)", after)
+    then = following.group(1).lower() if following else ""
+    ends = bool(re.match(r"[,.;:!?)]|$", after))
+    if last in BEFORE_NOUN:
+        if ends or then in AFTER_NOUN:
+            return {"noun", "name"} if kind != "ing" else {"noun", "verb"}
+        return {"adjective", "noun", "name", "number", "verb"} if kind in ("past", "participle", "ing") else {"adjective", "noun", "name", "number"}
+    if kind in ("past", "participle", "ing"):
+        return {"verb", "adjective"}
+    if last in SUBJECT or last in ("to", "not", "will", "would", "could", "should", "must", "cannot") and then in BEFORE_NOUN | {"him", "them", "it", "me", "us"}:
+        return {"verb"}
+    if last in DEGREE and (ends or then in AFTER_NOUN):
+        return {"adjective", "adverb", "determiner", "pronoun"}
+    return None
 
 
 def good(text):
@@ -44,10 +94,14 @@ def good(text):
     return len(WORD.findall(text)) >= 5
 
 
+def whole(text, start, length):
+    return not re.match(r"\w", text[start - 1:start]) and not re.match(r"\w", text[start + length:start + length + 1])
+
+
 def stands_alone(text, start, length, w):
     """False for a piece of a longer word ("sé|ance|") and for a name that is spelled like the word ("La Toupe")."""
     before, after = text[:start], text[start + length:]
-    if before[-1:].isalpha() or after[:1].isalpha():
+    if not whole(text, start, length):
         return False
     lead = before.rstrip(" \"'“‘(—-")
     return not (w.islower() and text[start].isupper() and lead and lead[-1] not in ".!?:")
@@ -58,8 +112,9 @@ def gap(text, start, length):
 
 
 class Sentences:
-    def __init__(self, pool, senses, forms, vectors, spellings):
-        self.pool, self.senses, self.forms, self.vectors, self.spellings = pool, senses, forms, vectors, spellings
+    def __init__(self, pool, senses, forms, spellings, known):
+        """known: every spelling that a dictionary has."""
+        self.pool, self.senses, self.forms, self.spellings, self.known = pool, senses, forms, spellings, known
 
     def attached(self, w):
         """Sentences that a dictionary gives for one meaning: [(sense index, text, start, length, source, credit)]."""
@@ -81,7 +136,7 @@ class Sentences:
                     text = AUTHOR_LEAD.sub("", text)
                 text = fix(text)
                 at = find_word(text, w, self.forms)
-                if at is None or text in seen or len(text) > LONGEST or len(WORD.findall(text)) < 3:
+                if at is None or not whole(text, *at) or text in seen or len(text) > LONGEST or len(WORD.findall(text)) < 3 or not readable(text, self.known):
                     continue
                 seen.add(text)
                 out.append((i, text, at[0], at[1], s["src"], credit))
@@ -102,7 +157,7 @@ class Sentences:
                             continue
                         text = fix(text)
                         at = find_word(text, w, self.forms)
-                        if at and good(text):
+                        if at and good(text) and whole(text, *at) and readable(text, self.known):
                             out.append((tidy(s["g"]), e["p"], text, at[0], at[1], short_reference(ref) if kind != "example" else ""))
         return out[:12]
 
@@ -164,9 +219,10 @@ def plain(text):
     return not any(w.lower() in ARCHAIC for w in WORD.findall(text))
 
 
-def choose(senses, options, attached, wiktionary, books, book_name, vectors):
-    """Picks the sentences of one word: [(sense or None, text, start, length, source, credit, how well the context points at the word)]."""
-    test = options[0]
+def choose(senses, test, attached, wiktionary, books, book_name, vectors, doubtful=lambda t: False, kind_of=lambda text, start, length: None):
+    """Picks the sentences of one word: [(sense or None, text, start, length, source, credit, how well the context points at the word)].
+
+    test: the meaning that tests ask for. doubtful: whether a spelling is often a scanner's mistake."""
     out, texts = [], set()
     main = vectors.of([senses[test]["gloss"]])[0] if test is not None else None
 
@@ -190,9 +246,16 @@ def choose(senses, options, attached, wiktionary, books, book_name, vectors):
                     alike[i] = 0
             i = int(alike.argmax())
             add(i if alike[i] >= 0.55 else None, text, start, length, "wiktionary", credit)
+    kinds = {s["pos"] for s in senses}
     for score, book, text, start, length in books:
+        used = usage(text, start, length, kind_of(text, start, length)) if len(kinds) > 1 else None
+        if used and test is not None and senses[test]["pos"] not in used and kinds & used:
+            continue  # the noun in a sentence says nothing about the verb
         add(None, text, start, length, "gutenberg", book_name(book))
-        if out and out[-1][4] == "gutenberg":
+        if out and out[-1][4] == "gutenberg" and out[-1][1] == text:
+            if doubtful(text[start:start + length].lower()) and out[-1][6] < 0.3:
+                out.pop()
+                continue
             out[-1][6] += 0.02 * max(-4.0, score)
     return out
 

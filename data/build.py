@@ -23,6 +23,8 @@ import sys
 import time
 import urllib.request
 
+import numpy as np
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "2")
@@ -102,8 +104,13 @@ class Build:
 
     def chooser(self):
         """The Options object, with the senses to test that the options step picked."""
-        (heads, _, forms, _), (head_of, _), levels = self.step("words"), self.step("families"), self.step("levels")
-        return options.Options(self.meanings(), head_of, forms, self.vectors(), levels["difficulty"], self.step("pool").synsets, levels["offensive"], self.step("options"))
+        (head_of, _), levels = self.step("families"), self.step("levels")
+        return options.Options(self.meanings(), head_of, self.words_of_forms(), self.vectors(), levels["difficulty"], self.step("pool").synsets, levels["offensive"], self.step("options"))
+
+    def words_of_forms(self):
+        """{form or variant: its word}, with the irregular ones: "went" leads to "go"."""
+        out = {t: w for w, kinds in self.step("levels")["forms"].items() for ts in kinds.values() for t in ts}
+        return out | self.step("words")[2]
 
     def vectors(self):
         if "vectors" not in self.memory:
@@ -217,7 +224,7 @@ class Build:
         pool, (heads, _, forms, spellings), s, levels = self.step("pool"), self.step("words"), self.meanings(), self.step("levels")
         (head_of, _), (tested, _) = self.step("families"), self.step("options")
         harsh = levels["offensive"] | {f for f, h in forms.items() if h in levels["offensive"]}
-        finder = sentences.Sentences(pool, s, forms, self.vectors(), spellings)
+        finder = sentences.Sentences(pool, s, forms, spellings, self.spelt())
         attached = {w: [x for x in finder.attached(w) if flags.decent(x[1], harsh, x[1][x[2]:x[2] + x[3]].lower())] for w in heads}
         extra = {w: [x for x in finder.from_wiktionary(w) if flags.decent(x[2], harsh, x[2][x[3]:x[3] + x[4]].lower())] for w in heads}
         wanted = {}
@@ -236,22 +243,36 @@ class Build:
         self.vectors().add(texts)
         out = {}
         for w in sorted(heads):
-            test = tested[w]
-            found = sentences.choose(s.all[w], (test,), attached[w], extra[w], raw.get(w, []), name, self.vectors())
-            out[w] = sentences.trim(found, test)
+            kind_of = lambda text, start, length: gaps.form_of_gap(text, start, length, w, levels["forms"].get(w, {}))
+            found = sentences.choose(s.all[w], tested[w], attached[w], extra[w], raw.get(w, []), name, self.vectors(), self.doubtful, kind_of)
+            out[w] = sentences.trim(found, tested[w])
         return out, paragraphs
+
+    def spelt(self):
+        """Every spelling of today, in small letters. Wiktionary's own list is left out: it has "vp" and "deliuer"."""
+        pool, (heads, variants, forms, _) = self.step("pool"), self.step("words")
+        return {x.lower() for part in (heads, variants, forms, self.words_of_forms(), pool.enable, pool.yawl) for x in part}
+
+    def doubtful(self, spelling):
+        return sentences.scan_error(spelling, self.step("pool").zipf)
 
     def options(self):
         """({word: the meaning to test}, {word: the piece of its definition that gives it away})"""
-        (heads, _, forms, _), (head_of, _), levels = self.step("words"), self.step("families"), self.step("levels")
-        o = options.Options(self.meanings(), head_of, forms, None, levels["difficulty"], self.step("pool").synsets, levels["offensive"])
+        (head_of, _), levels = self.step("families"), self.step("levels")
+        o = options.Options(self.meanings(), head_of, self.words_of_forms(), None, levels["difficulty"], self.step("pool").synsets, levels["offensive"])
         return o.sense, o.leak
 
     def near(self):
-        """{word: (wrong options, how its definition gives it away)}"""
+        """({word: (wrong options, how its definition gives it away)}, {word: wrong options when its opposite is asked})"""
         (heads, *_), levels, o = self.step("words"), self.step("levels"), self.chooser()
         o.prepare([w for w in heads if w not in levels["offensive"]])
-        return options.find_all(o, list(heads), embed.WORKERS)
+        opposites = {}
+        for w in sorted(heads):
+            others = [x for x in (o.word(y) for y in sorted(o.senses.all[w][o.sense[w]]["ants"])) if x in heads and o.sense[x] is not None]
+            if others and w not in levels["offensive"]:
+                opposites[w] = others
+        rng = np.random.default_rng(8)
+        return options.find_all(o, list(heads), embed.WORKERS), {w: o.against(w, others, rng) for w, others in opposites.items()}
 
     def context(self):
         """({(word, number of the sentence): (form, wrong words for the gap)}, {word: sentences where it makes no sense})"""
@@ -266,7 +287,8 @@ class Build:
                 items.append((w, s.all[w][i]["pos"] if i is not None else None, sentences.gap(text, start, length), kind, fit, text))
                 keys.append((w, k))
         c = gaps.ContextOptions(o, self.vectors(), forms, levels["difficulty"], head_of)
-        good = [n for n, x in enumerate(items) if gaps.usable(x[5], x[4], x[3]) and x[0] not in levels["offensive"]]
+        good = [n for n, x in enumerate(items) if gaps.usable(x[5], x[4], x[3]) and x[0] not in levels["offensive"]
+                and not options.own_pieces(x[2], x[0], o.head_of, o.forms)]  # a relative elsewhere in the sentence gives the gap away
         wrong = dict(zip(good, c.for_sentences([items[n][:4] for n in good])))
         clear = [(items[n][0], items[n][5], items[n][1], items[n][2], items[n][3], items[n][4]) for n in good if items[n][4] >= 0.3 and len(items[n][5]) <= 150]
         misuse = c.misuses([w for w in sorted(heads) if found[w] and w not in levels["offensive"]], clear)
@@ -275,16 +297,17 @@ class Build:
     def passages(self):
         (heads, _, forms, _), (head_of, _), levels, (_, raw) = self.step("words"), self.step("families"), self.step("levels"), self.step("sentences")
         harsh = levels["offensive"] | {f for f, h in forms.items() if h in levels["offensive"]}
-        found = passages.candidates(raw, heads, head_of, levels["difficulty"], levels["forms"], harsh, gaps.form_of_gap, book_names(self.path("gutenberg-catalog")))
+        found = passages.candidates(raw, heads, head_of, levels["difficulty"], levels["forms"], harsh, gaps.form_of_gap, book_names(self.path("gutenberg-catalog")), self.doubtful)
         chosen, used = passages.choose(found, head_of, 4000)
         print("passages:", len(found), "found,", len(chosen), "chosen, covering", len(used), "word families", flush=True)
         return chosen
 
     def write(self, target):
         pool, (heads, variants, forms, spellings), s, (head_of, _), levels = (self.step(x) for x in ("pool", "words", "senses", "families", "levels"))
-        o, near, (found, _), (context, misuse) = self.chooser(), self.step("near"), self.step("sentences"), self.step("context")
+        o, (near, against), (found, _), (context, misuse) = self.chooser(), self.step("near"), self.step("sentences"), self.step("context")
         for w in heads:
             for x in s.all[w]:
+                x["gloss"] = senses.styled(x["gloss"])
                 x["brief"] = options.cut_length(x["gloss"])
                 members = {m for m in (o.lemmas[x["synset"]] if x["synset"] else ()) if m in heads}
                 x["syn_words"] = members | {t for t in (variants.get(y, y) for y in x["syns"]) if t in heads}
@@ -294,7 +317,7 @@ class Build:
         meta = writer.write(target, {
             "heads": heads, "head_of": head_of, "zipf": levels["zipf"], "difficulty": levels["difficulty"], "field": levels["field"],
             "field_given": levels["field_given"], "field_names": fields.FIELDS, "offensive": levels["offensive"], "sources": self.sources,
-            "senses": s.all, "test": {w: o.sense[w] for w in heads}, "near": near, "misuse": misuse,
+            "senses": s.all, "test": {w: o.sense[w] for w in heads}, "near": near, "against": against, "misuse": misuse,
             "examples": {w: [(*x, *context[(w, k)]) for k, x in enumerate(found[w])] for w in heads},
             "source_bits": {w: headwords.source_bits(pool, spellings[w]) for w in heads}, "forms": levels["forms"],
             "ipa": {w: x for w in heads if (x := pronunciation(pool, spellings[w]))}, "origin": {w: x for w in heads if (x := origin(pool, w, spellings[w], head_of))},
