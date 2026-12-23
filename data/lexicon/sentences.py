@@ -44,6 +44,15 @@ def good(text):
     return len(WORD.findall(text)) >= 5
 
 
+def stands_alone(text, start, length, w):
+    """False for a piece of a longer word ("sé|ance|") and for a name that is spelled like the word ("La Toupe")."""
+    before, after = text[:start], text[start + length:]
+    if before[-1:].isalpha() or after[:1].isalpha():
+        return False
+    lead = before.rstrip(" \"'“‘(—-")
+    return not (w.islower() and text[start].isupper() and lead and lead[-1] not in ".!?:")
+
+
 def gap(text, start, length):
     return (text[:start] + "…" + text[start + length:]).strip()
 
@@ -112,8 +121,8 @@ def short_reference(ref):
     return ", ".join(x for x in (author, title[:60], year) if x)
 
 
-def from_books(files, wanted, most):
-    """The most readable book sentences per word: {word: [(score, book id, text, start, length)]}. wanted: {word: how many}."""
+def from_books(files, wanted, most, skip=frozenset()):
+    """The most readable book sentences per word: {word: [(score, book id, text, start, length)]}. wanted: {word: how many}; skip: books to leave out."""
     best = collections.defaultdict(list)
     passages = []
     for path in files:
@@ -121,7 +130,8 @@ def from_books(files, wanted, most):
             for line in f:
                 head, items = json.loads(line)
                 if not head:
-                    passages.append(items)
+                    if items[1] not in skip:
+                        passages.append(items)
                     continue
                 n = wanted.get(head, 0)
                 if not n:
@@ -129,6 +139,8 @@ def from_books(files, wanted, most):
                 heap = best[head]
                 for item in items:
                     item = tuple(item)
+                    if item[1] in skip:
+                        continue
                     if len(heap) < most:
                         heapq.heappush(heap, item)
                     elif item > heap[0]:

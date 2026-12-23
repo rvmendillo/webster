@@ -11,12 +11,13 @@ POS = ["noun", "verb", "adjective", "adverb", "pronoun", "preposition", "conjunc
        "particle", "contraction", "prefix", "suffix", "name"]
 WRITTEN_BY = ["oewn", "wiktionary", "webster1913", "gutenberg"]
 SYNONYM, ANTONYM = 0, 1
-OFFENSIVE, FIELD_FROM_SOURCE, OLD_FASHIONED = 1, 2, 4
+OFFENSIVE, FIELD_FROM_SOURCE, OLD_FASHIONED, CONTEXT = 1, 2, 4, 8
 
 SCHEMA = """
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
 CREATE TABLE source (id TEXT PRIMARY KEY, name TEXT NOT NULL, licence TEXT NOT NULL, home TEXT NOT NULL, credit TEXT NOT NULL, gives TEXT NOT NULL) WITHOUT ROWID;
 CREATE TABLE field (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+CREATE TABLE label (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
 CREATE TABLE word (
   id INTEGER PRIMARY KEY, text TEXT NOT NULL, tier INTEGER NOT NULL, head INTEGER NOT NULL REFERENCES word(id), zipf INTEGER NOT NULL,
   difficulty INTEGER NOT NULL, field INTEGER NOT NULL, flags INTEGER NOT NULL, sources INTEGER NOT NULL, ipa TEXT, origin TEXT,
@@ -94,28 +95,31 @@ def write(path, d, version):
     number = {w: i for i, w in enumerate(order, 1)}
     db.executemany("INSERT INTO source VALUES (?,?,?,?,?,?)", [(s["id"], s["name"], s["licence"], s["home"], s["credit"], s["gives"]) for s in d["sources"] if s["in_app"]])
     db.executemany("INSERT INTO field VALUES (?,?)", list(enumerate(d["field_names"])))
+    db.executemany("INSERT INTO label VALUES (?,?)", list(enumerate(KEEP_TAGS)))
     credits = {}
 
     def credit(text):
         return credits.setdefault(text, len(credits) + 1) if text else None
 
-    examples, example_number = [], {}
+    examples, example_number, with_gap = [], {}, set()
     for w in order:
         for x in d["examples"].get(w, []):
             sense, text, start, length, source, name, fit, form, near = x
             n = len(examples) + 1
             example_number[(w, text)] = n
+            if len(near) >= 3:
+                with_gap.add(w)
             examples.append((n, number[w], sense, text, start, length, KINDS.index(form) if form else None, WRITTEN_BY.index(source), credit(name),
                              max(0, min(100, round(fit * 100))), varints([number[c] for c in near])))
     words, senses, links, forms = [], [], set(), []
     for w in order:
-        test, leak = d["test"][w]
-        flags = OFFENSIVE * (w in d["offensive"]) | FIELD_FROM_SOURCE * (w in d["field_given"])
+        near, how = d["near"].get(w, ([], 0))
+        flags = OFFENSIVE * (w in d["offensive"]) | FIELD_FROM_SOURCE * (w in d["field_given"]) | CONTEXT * (w in with_gap)
         meanings = d["senses"][w]
         if meanings and set(meanings[0]["tags"]) & {"obsolete", "archaic"}:
             flags |= OLD_FASHIONED
         words.append((number[w], w, heads[w], number[head_of[w]], round(100 * d["zipf"][w]), round(100 * d["difficulty"][w]), d["field"][w], flags,
-                      d["source_bits"][w], d["ipa"].get(w), d["origin"].get(w), test, int(leak is not None), varints([number[c] for c in d["near"].get(w, [])]),
+                      d["source_bits"][w], d["ipa"].get(w), d["origin"].get(w), d["test"][w], how, varints([number[c] for c in near]),
                       varints([example_number[c] for c in d["misuse"].get(w, []) if c in example_number])))
         for i, s in enumerate(meanings):
             labels = sum(1 << KEEP_TAGS.index(t) for t in s["tags"])

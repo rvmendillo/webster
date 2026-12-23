@@ -37,7 +37,8 @@ def plain(word):
 
 def blocks(path):
     """Yields (headwords, lines) for each entry."""
-    text = open(path, encoding="utf-8").read()
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
     start = text.index("*** START OF")
     end = text.index("*** END OF")
     lines = text[start:end].splitlines()[1:]

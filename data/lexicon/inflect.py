@@ -13,10 +13,10 @@ def add_s(w):
 
 
 def stem_for_vowel(w):
-    """The spelling before -ed and -ing: "hope" gives "hop", "stop" gives "stopp". Only short words double."""
+    """The spelling before -ed and -ing: "hope" gives "hop", "stop" gives "stopp". Only words with one vowel letter double."""
     if w.endswith("e") and not w.endswith(("ee", "oe", "ye")):
         return w[:-1]
-    if len(w) <= 4 and len(w) >= 3 and w[-1] not in "wxy" + VOWELS and w[-2] in VOWELS and w[-3] not in VOWELS:
+    if len(w) >= 3 and w[-1] not in "wxy" + VOWELS and w[-2] in VOWELS and sum(c in VOWELS for c in w) == 1:
         return w + w[-1]
     return w
 
@@ -26,7 +26,7 @@ def regular(w, pos):
     if pos == "noun":
         return {"plural": add_s(w)}
     if pos == "verb":
-        past = w[:-1] + "ied" if w.endswith("y") and w[-2:-1] not in VOWELS else stem_for_vowel(w) + "ed"
+        past = w + "d" if w.endswith("e") else w[:-1] + "ied" if w.endswith("y") and w[-2:-1] not in VOWELS else stem_for_vowel(w) + "ed"
         return {"present": add_s(w), "past": past, "participle": past, "ing": (w[:-2] + "y" if w.endswith("ie") else stem_for_vowel(w)) + "ing"}
     return {}
 

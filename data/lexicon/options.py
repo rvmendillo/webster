@@ -16,27 +16,33 @@ LOW, HIGH = 0.14, 0.44  # how alike a wrong option's definition may be to the ri
 SAME = 0.50  # definitions this alike could both be right
 PER_WORD = 9
 DEAD = {"obsolete", "archaic"}
+CLEAN, SHARED, MASKED = 0, 1, 2
+
+
+def own_pieces(gloss, w, head_of, forms):
+    """The words in a definition that give w away: w itself, a relative, or a part of it."""
+    low = w.lower()
+    family = head_of.get(w, w)
+
+    def gives_away(t):
+        if t in STOP and t != low:
+            return False
+        if any(x == low or x == w or head_of.get(x) == family for x in (t, forms.get(t, t))):
+            return True
+        if len(t) >= 4 and (t in low or low in t and len(low) >= 4):
+            return True
+        if len(t) == 3 and (low.startswith(t) and low[3:].lstrip("-") in head_of or low.endswith(t) and low[:-3].rstrip("-") in head_of):
+            return True  # "tea" and "pot" in "teapot", but not "art" in "party"
+        k = len(os.path.commonprefix([t, low]))
+        if k >= 5 and k >= 0.65 * min(len(t), len(low)):
+            return True
+        return any(len(piece) >= 4 and piece not in STOP and piece in low for piece in re.split(r"[-']", t))
+
+    return [t for t in tokens(gloss) if gives_away(t)]
 
 
 def own_piece(gloss, w, head_of, forms):
-    """The word in a definition that gives w away: w itself, a relative, or a part of it. None when there is none."""
-    low = w.lower()
-    family = head_of.get(w, w)
-    for t in tokens(gloss):
-        if t in STOP and t != low:
-            continue
-        for x in (t, forms.get(t, t)):
-            if x == low or x == w or head_of.get(x) == family:
-                return t
-        if len(t) >= 4 and (t in low or low in t and len(low) >= 4):
-            return t
-        k = len(os.path.commonprefix([t, low]))
-        if k >= 5 and k >= 0.65 * min(len(t), len(low)):
-            return t
-        for piece in re.split(r"[-']", t):
-            if len(piece) >= 4 and piece not in STOP and piece in low:
-                return t
-    return None
+    return next(iter(own_pieces(gloss, w, head_of, forms)), None)
 
 
 def cut_length(gloss, longest=150):
@@ -126,28 +132,40 @@ class Options:
         return table["sharing"][piece]
 
     def find(self, words, rng):
-        """{word: up to PER_WORD wrong options, the most tempting first} for words of one part of speech."""
+        """{word: (up to PER_WORD wrong options, the most tempting first; how the definition gives the word away)} for words of one part of speech.
+
+        CLEAN: it does not. SHARED: the wrong options are spelled with the same piece ("waterfall", "watermill"), so it helps nobody.
+        MASKED: the piece must be hidden, and the wrong options are words whose definitions need the same."""
         table = self.tables[self.kind(words[0])]
         glosses = [self.senses.all[w][self.sense[w]]["gloss"] for w in words]
         g = self.vectors.of(glosses)
         alike = table["vectors"] @ g.T
-        return {w: self.choose(w, glosses[k], g[k], table, alike[:, k], rng) for k, w in enumerate(words)}
+        out = {}
+        for k, w in enumerate(words):
+            how = CLEAN if self.leak[w] is None else SHARED
+            found = self.choose(w, glosses[k], g[k], table, alike[:, k], rng, how)
+            if how == SHARED and len(found) < 3:
+                how = MASKED
+                found = self.choose(w, glosses[k], g[k], table, alike[:, k], rng, how)
+            out[w] = found, how
+        return out
 
-    def choose(self, w, gloss, g, table, near, rng):
+    def choose(self, w, gloss, g, table, near, rng, how):
         gap = np.abs(table["difficulty"] - self.difficulty[w])
-        piece = self.leak[w]
-        if piece is None:
+        if how != SHARED:
             ratio = np.abs(table["size"] - np.log(max(8, min(150, len(gloss)))))
-            fits = (near > LOW) & (near < HIGH) & (gap < 1.6) & (ratio < 1.0) & table["clean"] & table["plain"]
+            same = table["clean"] if how == CLEAN else ~table["clean"]
+            fits = (near > LOW) & (near < HIGH) & (gap < 1.6) & (ratio < 1.0) & same & table["plain"]
             if fits.sum() < 40:
-                fits = (near > 0.0) & (near < HIGH) & (gap < 3) & (ratio < 1.6) & table["clean"]
+                fits = (near > 0.0) & (near < HIGH) & (gap < 3) & (ratio < 1.6) & same
             score = near - 0.06 * gap - 0.05 * ratio
         else:
-            low = w.lower()
-            shared = max((p for p in re.split(r"[-']", piece) if len(p) >= 4 and p in low), key=len, default=os.path.commonprefix([piece, low]))
-            if len(shared) < 4:
-                return []
-            fits = self.sharing(table, shared) & (near < 0.62)
+            low, fits = w.lower(), np.zeros(len(near), dtype=bool)
+            for piece in dict.fromkeys(own_pieces(gloss, w, self.head_of, self.forms)):
+                shared = max((p for p in re.split(r"[-']", piece) if len(p) >= 3 and p in low), key=len, default=os.path.commonprefix([piece, low]))
+                if len(shared) >= 3 and self.sharing(table, shared).sum() > fits.sum():
+                    fits = self.sharing(table, shared)  # the piece that most other words have too
+            fits = fits & (near < 0.62)
             score = near - 0.05 * gap
         picks = np.nonzero(fits)[0]
         order = score[picks] + rng.random(len(picks)) * 0.12
@@ -156,7 +174,7 @@ class Options:
             return []
         related = self.related(w)
         mine = self.vectors.of([x["gloss"] for x in self.senses.all[w]])
-        limit = SAME if piece is None else 0.62
+        limit = 0.62 if how == SHARED else SAME
         out, chosen = [], []
         for row in picks:
             c = table["words"][row]
@@ -182,7 +200,7 @@ def _work(chunk):
 
 
 def find_all(options, words, workers=4, size=128):
-    """{word: wrong options} for all words, on several processes that share the tables."""
+    """{word: (wrong options, how)} for all words, on several processes that share the tables."""
     by_kind = collections.defaultdict(list)
     for w in sorted(words):
         if options.sense[w] is not None and options.kind(w) in options.tables:

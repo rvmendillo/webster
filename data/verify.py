@@ -79,6 +79,8 @@ class Check:
         self.none("a meaning has a text", "SELECT word, ord FROM sense WHERE length(gloss) < 2 OR brief < 1 OR brief > length(gloss)")
         self.none("difficulty is on its scale", "SELECT text FROM word WHERE difficulty NOT BETWEEN -500 AND 600")
         self.none("a field exists", "SELECT text FROM word WHERE field NOT IN (SELECT id FROM field)")
+        self.none("a definition is clean, shares its piece with the options, or is masked", "SELECT text FROM word WHERE leaks NOT IN (0, 1, 2)")
+        self.none("a word is marked when a sentence of it can be asked", "SELECT text FROM word w WHERE flags & 8 AND NOT EXISTS (SELECT 1 FROM example WHERE word = w.id AND near IS NOT NULL)")
         self.none("a set exists", "SELECT text FROM word WHERE tier NOT IN (0, 1, 2)")
         for key, value in self.db.execute("SELECT key, value FROM meta WHERE key LIKE '%words' OR key LIKE '%families'").fetchall():
             tier = {"core": " AND tier = 0", "more": " AND tier = 1", "old": " AND tier = 2"}.get(key.split("_")[0], "")
@@ -189,7 +191,7 @@ class Check:
         c["Core families with a sentence, %"] = share("SELECT count(*) FROM word w WHERE head = id AND tier = 0 AND EXISTS (SELECT 1 FROM example WHERE word = w.id)")
         c["Core families with a gap question, %"] = share("SELECT count(*) FROM word w WHERE head = id AND tier = 0 AND EXISTS (SELECT 1 FROM example WHERE word = w.id AND near IS NOT NULL)")
         c["Core families with a misuse question, %"] = share("SELECT count(*) FROM word WHERE head = id AND tier = 0 AND misuse IS NOT NULL")
-        c["Core families with a definition that gives the word away, %"] = share("SELECT count(*) FROM word WHERE head = id AND tier = 0 AND leaks = 1")
+        c["Core families with a definition that gives the word away, %"] = share("SELECT count(*) FROM word WHERE head = id AND tier = 0 AND leaks > 0")
 
 
 def main():

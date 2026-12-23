@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["numpy==2.3.5", "onnxruntime==1.23.2", "tokenizers==0.22.2", "msgpack==1.1.2", "regex==2025.11.3", "orjson==3.11.4"]
+# dependencies = ["numpy==2.5.5", "onnxruntime==1.32.0", "tokenizers==0.22.2", "msgpack==1.2.4", "orjson==3.13.0"]
 # ///
 """Builds the word database, data/lexicon.sqlite.xz, from the sources listed in data/sources.json.
 
@@ -32,7 +32,7 @@ from lexicon import (books, difficulty, embed, families, fields, flags, gaps, he
 
 VERSION = "2026.12"
 BOOK_FILES = 15
-STEPS = ["extract", "pool", "words", "harvest", "senses", "families", "levels", "sentences", "options", "context", "passages"]
+STEPS = ["extract", "pool", "words", "harvest", "senses", "families", "levels", "options", "near", "sentences", "context", "passages"]
 
 
 def fetch(source, folder):
@@ -190,7 +190,7 @@ class Build:
     def families(self):
         pool, (heads, _, forms, _), s = self.step("pool"), self.step("words"), self.meanings()
         runons = [(h, r) for es in pool.old.values() for e in es for h in e["heads"] for r, _ in e["runons"] if r in heads and h in heads and r != h]
-        f = families.Families(heads, pool, s, forms, self.vectors()).build(runons)
+        f = families.Families(heads, pool, s, forms, self.vectors(), families.read_apart(os.path.join(HERE, "apart.txt"))).build(runons)
         return f.heads_of_families(heads), {w: f.why[w] for w in f.parent}
 
     def levels(self):
@@ -224,10 +224,11 @@ class Build:
         for w in heads:
             have = sum(1 for x in attached[w] if len(books.WORD.findall(x[1])) >= 7) + len(extra[w])
             wanted[w] = (3 if have >= 4 else 6) if head_of[w] == w else (0 if have else 2)
-        raw, paragraphs = sentences.from_books(self.step("harvest"), wanted, 24)
-        name = book_names(self.path("gutenberg-catalog"))
+        catalog = self.path("gutenberg-catalog")
+        raw, paragraphs = sentences.from_books(self.step("harvest"), wanted, 24, {b for b, x in books.catalog(catalog).items() if "dictionary" in x[0].lower()})
+        name = book_names(catalog)
         for w, xs in raw.items():
-            raw[w] = [x for x in xs if flags.decent(x[2], harsh, x[2][x[3]:x[3] + x[4]].lower()) and sentences.good(x[2])]
+            raw[w] = [x for x in xs if flags.decent(x[2], harsh, x[2][x[3]:x[3] + x[4]].lower()) and sentences.good(x[2]) and sentences.stands_alone(*x[2:5], w)]
         texts = {sentences.gap(x[1], x[2], x[3]) for xs in attached.values() for x in xs}
         texts |= {sentences.gap(x[2], x[3], x[4]) for xs in extra.values() for x in xs} | {x[0] for xs in extra.values() for x in xs}
         texts |= {sentences.gap(x[2], x[3], x[4]) for xs in raw.values() for x in xs}
@@ -246,14 +247,17 @@ class Build:
         o = options.Options(self.meanings(), head_of, forms, None, levels["difficulty"], self.step("pool").synsets, levels["offensive"])
         return o.sense, o.leak
 
+    def near(self):
+        """{word: (wrong options, how its definition gives it away)}"""
+        (heads, *_), levels, o = self.step("words"), self.step("levels"), self.chooser()
+        o.prepare([w for w in heads if w not in levels["offensive"]])
+        return options.find_all(o, list(heads), embed.WORKERS)
+
     def context(self):
-        """Wrong options for every word, every sentence, and sentences where a word is misused."""
+        """({(word, number of the sentence): (form, wrong words for the gap)}, {word: sentences where it makes no sense})"""
         (heads, *_), s, (head_of, _), levels = self.step("words"), self.meanings(), self.step("families"), self.step("levels")
         o, (found, _) = self.chooser(), self.step("sentences")
         o.prepare([w for w in heads if w not in levels["offensive"]])
-        t = time.time()
-        near = options.find_all(o, list(heads), embed.WORKERS)
-        print(f"wrong options: {time.time() - t:.0f} s", flush=True)
         forms, items, keys = levels["forms"], [], []
         for w in sorted(heads):
             for k, (sense, text, start, length, source, credit, fit) in enumerate(found[w]):
@@ -266,7 +270,7 @@ class Build:
         wrong = dict(zip(good, c.for_sentences([items[n][:4] for n in good])))
         clear = [(items[n][0], items[n][5], items[n][1], items[n][2], items[n][3], items[n][4]) for n in good if items[n][4] >= 0.3 and len(items[n][5]) <= 150]
         misuse = c.misuses([w for w in sorted(heads) if found[w] and w not in levels["offensive"]], clear)
-        return near, {keys[n]: (items[n][3], wrong.get(n, [])) for n in range(len(items))}, misuse
+        return {keys[n]: (items[n][3], wrong.get(n, [])) for n in range(len(items))}, misuse
 
     def passages(self):
         (heads, _, forms, _), (head_of, _), levels, (_, raw) = self.step("words"), self.step("families"), self.step("levels"), self.step("sentences")
@@ -278,7 +282,7 @@ class Build:
 
     def write(self, target):
         pool, (heads, variants, forms, spellings), s, (head_of, _), levels = (self.step(x) for x in ("pool", "words", "senses", "families", "levels"))
-        o, (found, _), (near, context, misuse) = self.chooser(), self.step("sentences"), self.step("context")
+        o, near, (found, _), (context, misuse) = self.chooser(), self.step("near"), self.step("sentences"), self.step("context")
         for w in heads:
             for x in s.all[w]:
                 x["brief"] = options.cut_length(x["gloss"])
@@ -290,7 +294,7 @@ class Build:
         meta = writer.write(target, {
             "heads": heads, "head_of": head_of, "zipf": levels["zipf"], "difficulty": levels["difficulty"], "field": levels["field"],
             "field_given": levels["field_given"], "field_names": fields.FIELDS, "offensive": levels["offensive"], "sources": self.sources,
-            "senses": s.all, "test": {w: (o.sense[w], o.leak[w]) for w in heads}, "near": near, "misuse": misuse,
+            "senses": s.all, "test": {w: o.sense[w] for w in heads}, "near": near, "misuse": misuse,
             "examples": {w: [(*x, *context[(w, k)]) for k, x in enumerate(found[w])] for w in heads},
             "source_bits": {w: headwords.source_bits(pool, spellings[w]) for w in heads}, "forms": levels["forms"],
             "ipa": {w: x for w in heads if (x := pronunciation(pool, spellings[w]))}, "origin": {w: x for w in heads if (x := origin(pool, w, spellings[w], head_of))},

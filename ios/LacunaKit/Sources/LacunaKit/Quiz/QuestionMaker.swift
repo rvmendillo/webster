@@ -1,0 +1,247 @@
+import Foundation
+
+/// Makes questions from the word database. Every question has exactly one right answer and does not give it away;
+/// when a word has no material for a kind, there is no question.
+public struct QuestionMaker: Sendable {
+    public let lexicon: Lexicon
+    var masker: Masker { Masker(lexicon: lexicon) }
+    static let optionCount = 4
+
+    public init(_ lexicon: Lexicon) { self.lexicon = lexicon }
+
+    public func make(_ kind: Kind, for id: WordID, _ random: inout some RandomNumberGenerator) -> Question? {
+        let body: Question.Body? = switch kind {
+        case .meaning: meaning(id, &random).map(Question.Body.choice)
+        case .reverse: reverse(id, &random).map(Question.Body.choice)
+        case .synonym: synonym(id, &random).map(Question.Body.choice)
+        case .opposite: opposite(id, &random).map(Question.Body.choice)
+        case .oddOneOut: oddOneOut(id, &random).map(Question.Body.choice)
+        case .wordParts: wordParts(id, &random).map(Question.Body.choice)
+        case .recall: typed(id, spoken: false).map(Question.Body.typed)
+        case .dictation: typed(id, spoken: true).map(Question.Body.typed)
+        case .fillTheGap: fillTheGap(id, &random).map(Question.Body.choice)
+        case .whichMeaning: whichMeaning(id, &random).map(Question.Body.choice)
+        case .rightUse: rightUse(id, &random).map(Question.Body.choice)
+        case .passage: lexicon.passages(with: id).randomElement(using: &random).flatMap(lexicon.passage).map { .passage(task($0, &random)) }
+        case .claim, .madeUp: nil
+        }
+        return body.map { Question(kind: kind, word: id, body: $0) }
+    }
+
+    /// The first of these kinds that the word has material for.
+    public func make(anyOf kinds: [Kind], for id: WordID, _ random: inout some RandomNumberGenerator) -> Question? {
+        for kind in kinds { if let question = make(kind, for: id, &random) { return question } }
+        return nil
+    }
+
+    // MARK: words
+
+    /// The meaning that is tested, as a test shows it.
+    func tested(_ id: WordID) -> Sense? { lexicon.testedSense(id).flatMap { ord in lexicon.senses(of: id).first { $0.id == ord } } }
+
+    private func meaning(_ id: WordID, _ random: inout some RandomNumberGenerator) -> Question.Choice? {
+        guard let sense = tested(id) else { return nil }
+        let right = masker.hide(id, in: sense.brief)
+        guard right.count == 0 || Masker.saysEnough(right.text) else { return nil }
+        var wrong: [(option: Question.Option, isMasked: Bool)] = []
+        for other in lexicon.wrongOptions(for: id) {
+            guard let brief = tested(other)?.brief else { continue }
+            // the other definition must not mention the word that is asked, or its own word
+            let own = masker.hide(other, in: brief), shown = masker.hide(id, in: own.text)
+            guard shown.count == 0, own.count == 0 || Masker.saysEnough(own.text), own.text != right.text, !wrong.contains(where: { $0.option.text == own.text }) else { continue }
+            wrong.append((Question.Option(own.text, note: lexicon.text(other)), own.count > 0))
+        }
+        // when the right definition has a hidden word, so must another, or the mask itself is the answer
+        let picked = pick(3, from: wrong, first: { right.count > 0 && $0.isMasked }, &random)
+        guard picked.count == 3, right.count == 0 || picked.contains(where: \.isMasked) else { return nil }
+        return choice(.word(lexicon.text(id), sense.part), right: Question.Option(right.text, note: lexicon.text(id)), wrong: picked.map(\.option), &random)
+    }
+
+    private func reverse(_ id: WordID, _ random: inout some RandomNumberGenerator) -> Question.Choice? {
+        guard let sense = tested(id) else { return nil }
+        let near = Array(lexicon.wrongOptions(for: id).filter { masker.pieces(in: sense.brief, givingAway: $0).isEmpty || lexicon.giveaway(id) == .shared }.prefix(6))
+        let others = near.shuffled(using: &random).prefix(3).map { $0 }
+        guard others.count == 3 else { return nil }
+        let shown = masker.hide(id, in: sense.brief, unlessIn: others)
+        guard shown.count == 0 || Masker.saysEnough(shown.text) else { return nil }
+        return choice(.definition(shown.text, sense.part), right: Question.Option(lexicon.text(id), note: sense.brief), wrong: others.map(wordOption), &random)
+    }
+
+    private func synonym(_ id: WordID, _ random: inout some RandomNumberGenerator) -> Question.Choice? {
+        guard let sense = tested(id), let right = partners(of: id, .synonym, sense: sense.id).first else { return nil }
+        let wrong = unrelated(to: id, and: [right]).prefix(6).shuffled(using: &random).prefix(3)
+        guard wrong.count == 3 else { return nil }
+        return choice(.word(lexicon.text(id), sense.part), right: wordOption(right), wrong: wrong.map(wordOption), &random)
+    }
+
+    private func opposite(_ id: WordID, _ random: inout some RandomNumberGenerator) -> Question.Choice? {
+        guard let sense = tested(id), let right = partners(of: id, .antonym, sense: sense.id).first else { return nil }
+        // one word with the same meaning is the trap for those who only see that two words belong together
+        let trap = partners(of: id, .synonym, sense: sense.id).first { lexicon.head($0) != lexicon.head(right) }
+        let wrong = (trap.map { [$0] } ?? []) + unrelated(to: id, and: [right] + (trap.map { [$0] } ?? [])).prefix(6).shuffled(using: &random)
+        guard wrong.count >= 3 else { return nil }
+        return choice(.word(lexicon.text(id), sense.part), right: wordOption(right), wrong: wrong.prefix(3).map(wordOption), &random)
+    }
+
+    private func oddOneOut(_ id: WordID, _ random: inout some RandomNumberGenerator) -> Question.Choice? {
+        guard let sense = tested(id) else { return nil }
+        let friends = Array(partners(of: id, .synonym, sense: sense.id).prefix(2))
+        guard friends.count == 2, let odd = unrelated(to: id, and: friends).prefix(5).randomElement(using: &random) else { return nil }
+        return choice(.none, right: wordOption(odd), wrong: [id, friends[0], friends[1]].map(wordOption), &random)
+    }
+
+    private func wordParts(_ id: WordID, _ random: inout some RandomNumberGenerator) -> Question.Choice? {
+        guard let part = lexicon.parts(of: id).randomElement(using: &random) else { return nil }
+        let words = Masker.contentWords(part.meaning)
+        let others = lexicon.allParts().filter { $0.kind == part.kind && $0.part != part.part && Masker.contentWords($0.meaning).isDisjoint(with: words) }
+        var wrong: [WordPart] = []
+        for other in others.shuffled(using: &random) where wrong.count < 3 {
+            if wrong.allSatisfy({ Masker.contentWords($0.meaning).isDisjoint(with: Masker.contentWords(other.meaning)) }) { wrong.append(other) }
+        }
+        guard wrong.count == 3 else { return nil }
+        return choice(.part(part.part, in: lexicon.text(id), language: part.language), right: Question.Option(part.meaning, note: part.part),
+                      wrong: wrong.map { Question.Option($0.meaning, note: $0.part) }, &random)
+    }
+
+    private func typed(_ id: WordID, spoken: Bool) -> Question.Typed? {
+        guard let sense = tested(id) else { return nil }
+        let shown = masker.hide(id, in: sense.brief), text = lexicon.text(id)
+        guard spoken || shown.count == 0 || Masker.saysEnough(shown.text) else { return nil }
+        let variants = lexicon.forms(of: id).filter { $0.kind == .variant }.map(\.text)
+        return Question.Typed(definition: shown.text, part: sense.part, spoken: spoken ? text : nil, firstLetter: String(text.prefix(1)), length: text.count, accepted: [text] + variants,
+                              alsoFit: lexicon.links(of: id).filter { $0.kind == .synonym }.map { lexicon.text($0.other) }, note: sense.definition)
+    }
+
+    /// Synonyms or opposites of the tested meaning that are not relatives and do not look like the word, the best known first.
+    private func partners(of id: WordID, _ kind: Link.Kind, sense: Int) -> [WordID] {
+        let head = lexicon.head(id)
+        var seen: Set<WordID> = [head]
+        return lexicon.links(of: id).filter { $0.kind == kind && $0.sense == sense && !lexicon.isOffensive($0.other) }.map(\.other)
+            .sorted { (lexicon.difficulty($0), $0) < (lexicon.difficulty($1), $1) }
+            .filter { seen.insert(lexicon.head($0)).inserted && masker.pieces(in: lexicon.text($0), givingAway: id).isEmpty && masker.pieces(in: lexicon.text(id), givingAway: $0).isEmpty }
+    }
+
+    /// Wrong options that have nothing to do with these other words either.
+    private func unrelated(to id: WordID, and others: [WordID]) -> [WordID] {
+        let taken = Set(others.map(lexicon.head)), linked = Set(others.flatMap { lexicon.links(of: $0).map { lexicon.head($0.other) } })
+        return lexicon.wrongOptions(for: id).filter { !taken.contains(lexicon.head($0)) && !linked.contains(lexicon.head($0)) }
+    }
+
+    private func wordOption(_ id: WordID) -> Question.Option { Question.Option(lexicon.text(id), note: tested(id)?.brief) }
+
+    // MARK: context
+
+    private func fillTheGap(_ id: WordID, _ random: inout some RandomNumberGenerator) -> Question.Choice? {
+        let usable = lexicon.examples(of: id).filter { $0.wrong.count >= 3 && !repeats($0) }
+        // sentences of the tested meaning first, then those that point at the meaning best
+        let test = lexicon.testedSense(id)
+        let best = usable.sorted { ($0.sense == test ? 1 : 0, $0.fit) > ($1.sense == test ? 1 : 0, $1.fit) }.prefix(3)
+        guard let example = best.randomElement(using: &random) else { return nil }
+        let wrong = example.wrong.shuffled(using: &random).prefix(3).map { other in
+            Question.Option(Self.match(lexicon.spelling(of: other, as: example.form), to: example.spelled), note: tested(other)?.brief)
+        }
+        guard Set(wrong.map { $0.text.lowercased() } + [example.spelled.lowercased()]).count == 4 else { return nil }
+        return choice(.sentence(before: Self.openArticle(example.before), word: nil, after: example.after, credit: credit(example)),
+                      right: Question.Option(example.spelled, note: tested(id)?.brief), wrong: Array(wrong), &random)
+    }
+
+    private func whichMeaning(_ id: WordID, _ random: inout some RandomNumberGenerator) -> Question.Choice? {
+        let senses = lexicon.senses(of: id), test = lexicon.testedSense(id)
+        // only sentences that a dictionary gave for one meaning; the meaning that is studied first
+        let attached = lexicon.examples(of: id).filter { $0.sense != nil }
+        let tested = attached.filter { $0.sense == test }
+        guard let example = (tested.isEmpty ? attached : tested).randomElement(using: &random), let sense = senses.first(where: { $0.id == example.sense }) else { return nil }
+        var clusters: Set<Int> = [sense.cluster], wrong: [Sense] = []
+        for other in senses.sorted(by: { ($0.part == sense.part ? 0 : 1, $0.id) < ($1.part == sense.part ? 0 : 1, $1.id) }) where clusters.insert(other.cluster).inserted { wrong.append(other) }
+        guard wrong.count >= 2 else { return nil }
+        return choice(.sentence(before: example.before, word: example.spelled, after: example.after, credit: credit(example)), right: Question.Option(sense.brief, note: sense.part.label),
+                      wrong: wrong.prefix(3).map { Question.Option($0.brief, note: $0.part.label) }, &random)
+    }
+
+    private func rightUse(_ id: WordID, _ random: inout some RandomNumberGenerator) -> Question.Choice? {
+        let own = lexicon.examples(of: id).filter { $0.fit >= 0.25 && $0.form != .variant && $0.text.unicodeScalars.count <= 170 && Masker.tokens($0.text).count >= 6 }
+        let test = lexicon.testedSense(id)
+        guard let right = own.sorted(by: { ($0.sense == test ? 1 : 0, $0.fit) > ($1.sense == test ? 1 : 0, $1.fit) }).prefix(2).randomElement(using: &random) else { return nil }
+        let wrong = lexicon.misuses(of: id).shuffled(using: &random).prefix(3).map { example -> Question.Option in
+            let word = Self.match(lexicon.spelling(of: id, as: example.form), to: example.spelled), before = Self.fixArticle(example.before, for: word)
+            let start = before.unicodeScalars.count
+            return Question.Option(before + word + example.after, note: "Written for “\(example.spelled)”", marked: start..<start + word.unicodeScalars.count)
+        }
+        guard wrong.count >= 2 else { return nil }
+        return choice(.none, right: Question.Option(right.text, note: credit(right), marked: right.range), wrong: wrong, &random)
+    }
+
+    public func passage(_ number: Int, _ random: inout some RandomNumberGenerator) -> Question? {
+        lexicon.passage(number).map { Question(kind: .passage, word: $0.gaps[0].word, body: .passage(task($0, &random))) }
+    }
+
+    private func task(_ passage: Passage, _ random: inout some RandomNumberGenerator) -> Question.PassageTask {
+        var pieces: [Question.PassageTask.Piece] = [], end = 0
+        for (i, gap) in passage.gaps.enumerated() {
+            pieces += [.text(Self.openArticle(passage.text.slice(end..<gap.range.lowerBound))), .gap(i)]
+            end = gap.range.upperBound
+        }
+        pieces.append(.text(passage.text.slice(end..<passage.text.unicodeScalars.count)))
+        let answers = passage.gaps.map { passage.text.slice($0.range) }
+        // two extra words, each a wrong option of one of the answers, in the same form
+        var extra: [String] = []
+        for gap in passage.gaps.shuffled(using: &random) where extra.count < 2 {
+            let other = lexicon.wrongOptions(for: gap.word).shuffled(using: &random).map { lexicon.spelling(of: $0, as: gap.form) }
+            if let word = other.first(where: { !answers.contains($0) && !extra.contains($0) }) { extra.append(word) }
+        }
+        return Question.PassageTask(pieces: pieces, answers: answers, words: passage.gaps.map(\.word), bank: (answers + extra).sorted { $0.lowercased() < $1.lowercased() }, credit: passage.credit)
+    }
+
+    /// The sentence has the word, or a relative of it, a second time.
+    private func repeats(_ example: Example) -> Bool {
+        !masker.pieces(in: example.before, givingAway: example.word).isEmpty || !masker.pieces(in: example.after, givingAway: example.word).isEmpty
+    }
+
+    private func credit(_ example: Example) -> String { example.credit ?? example.origin.label }
+
+    // MARK: pieces
+
+    private func choice(_ prompt: Question.Prompt, right: Question.Option, wrong: [Question.Option], _ random: inout some RandomNumberGenerator) -> Question.Choice {
+        var options = wrong.shuffled(using: &random)
+        let place = Int.random(in: 0...options.count, using: &random)
+        options.insert(right, at: place)
+        return Question.Choice(prompt: prompt, options: options, answer: place)
+    }
+
+    /// Takes some of the first six, those that `first` wants before the others.
+    private func pick<T>(_ count: Int, from all: [T], first: (T) -> Bool, _ random: inout some RandomNumberGenerator) -> [T] {
+        let wanted = all.filter(first), rest = all.filter { !first($0) }
+        return Array((wanted.prefix(6).shuffled(using: &random) + rest.prefix(6).shuffled(using: &random)).prefix(count))
+    }
+
+    /// Gives a word the capital of the word it replaces.
+    static func match(_ word: String, to model: String) -> String {
+        guard let first = model.first, first.isUppercase, model.dropFirst().contains(where: \.isLowercase) else { return word }
+        return word.prefix(1).uppercased() + word.dropFirst()
+    }
+
+    /// "a" and "an" before a gap would give the first letter away.
+    static func openArticle(_ before: String) -> String {
+        for article in ["a ", "an "] where before.lowercased().hasSuffix(article) {
+            let start = before.dropLast(article.count)
+            if start.last?.isLetter != true { return start + (before.dropFirst(start.count).first == "A" ? "A(n) " : "a(n) ") }
+        }
+        return before
+    }
+
+    /// Makes "a" and "an" fit the word that follows.
+    static func fixArticle(_ before: String, for word: String) -> String {
+        for article in ["a ", "an "] where before.lowercased().hasSuffix(article) {
+            let start = before.dropLast(article.count)
+            if start.last?.isLetter != true { return start + (before.dropFirst(start.count).first == "A" ? "A" : "a") + (startsWithVowelSound(word) ? "n " : " ") }
+        }
+        return before
+    }
+
+    static func startsWithVowelSound(_ word: String) -> Bool {
+        let low = word.lowercased()
+        if ["hour", "honest", "honor", "honour", "heir"].contains(where: low.hasPrefix) { return true }
+        if ["uni", "use", "usa", "usu", "eu", "ew", "one", "once", "ute", "uti", "ub"].contains(where: low.hasPrefix) && !low.hasPrefix("unin") && !low.hasPrefix("unim") { return false }
+        return low.first.map { "aeiou".contains($0) } ?? false
+    }
+}

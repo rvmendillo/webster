@@ -4,6 +4,7 @@ import re
 
 from .books import WORD
 from .flags import decent
+from .sentences import stands_alone
 
 GAPS = 6
 
@@ -18,7 +19,7 @@ def candidates(raw, heads, head_of, difficulty, forms, harsh_forms, form_of_gap,
         seen.add(text[:60])
         gaps = []
         for w, start, length in found:
-            if w not in heads or w in harsh_forms or w[0].isupper():
+            if w not in heads or w in harsh_forms or w[0].isupper() or not stands_alone(text, start, length, w):
                 continue
             b = difficulty[w]
             if not -3.6 <= b <= 1.6 or text[start].isupper():

@@ -28,7 +28,14 @@ PREFIX = {
     "fore": "C", "extra": "C", "intra": "C", "multi": "C", "bi": "C", "tri": "C", "uni": "C", "mal": "C", "pan": "C", "proto": "C", "pseudo": "C",
 }
 STRENGTH = ["linked to it", "regular", "a form of it", "defined by it", "another name for it"]
+SHORT = {"do", "go", "be", "ox"}  # the only words of two letters that build others
 VERY_REGULAR = {"ly", "ness", "ally", "ability", "ibility", "un", "non", "less", "like", "able", "er", "ish", "ed", "ing"}
+
+
+def read_apart(path):
+    """The pairs of data/apart.txt."""
+    with open(path, encoding="utf-8") as f:
+        return {tuple(line.split()) for line in f if line.strip() and not line.startswith("#")}
 
 
 def bare(part):
@@ -76,8 +83,9 @@ def spelling_link(word, base):
 
 
 class Families:
-    def __init__(self, heads, pool, senses, forms, vectors):
-        """heads: words; senses: their ranked meanings; forms: {inflected or variant form: headword}."""
+    def __init__(self, heads, pool, senses, forms, vectors, apart=frozenset()):
+        """heads: words; senses: their ranked meanings; forms: {inflected or variant form: headword}; apart: pairs never to join."""
+        self.apart = apart
         self.heads, self.pool, self.senses, self.forms, self.vectors = heads, pool, senses, forms, vectors
         self.gloss = {w: senses.main_glosses(w) for w in heads}
         self.links = {w: senses.main_links(w) for w in heads}
@@ -87,6 +95,12 @@ class Families:
         endings = collections.Counter(re.sub(r"\s*\(.*\)$", "", p) for es in pool.wikt.values() for e in es for m in e.get("m", []) if m[0] != "from" for p in m[1:])
         self.endings = {a for a in SUFFIX if a} | {a[1:] for a, n in endings.items() if n >= 3 and re.fullmatch(r"-[a-z]{2,}", a) and (a[1:] not in heads or len(a) < 4)}
         self.parent, self.why, self.runon_of = {}, {}, collections.defaultdict(set)
+
+    def lemmas(self, form):
+        """The words a form may belong to, without the unlikely ones: "does" is from "do", hardly ever from "doe"."""
+        found = self.pool.inflected.get(form, ())
+        best = max((self.pool.zipf.get(x, 0) for x in found), default=0)
+        return [x for x in found if self.pool.zipf.get(x, 0) >= best - 1.5]
 
     def simpler(self, base, w):
         mine, theirs = self.pool.zipf.get(w, 0), self.pool.zipf.get(base, 0)
@@ -107,8 +121,8 @@ class Families:
         out = {}
         for g in self.gloss[w]:
             for token in tokens(g):
-                for t in {token, self.forms.get(token, token), *self.pool.inflected.get(token, ())}:
-                    if t == w or t not in self.heads or len(t) < 3 or not self.simpler(t, w):
+                for t in {token, self.forms.get(token, token), *self.lemmas(token)}:
+                    if t == w or t not in self.heads or len(t) < 3 and t not in SHORT or not self.simpler(t, w):
                         continue
                     link = spelling_link(w, t) or self.stem_link(w, t)
                     if link is None and w.endswith(token) and w[: -len(token)] in PREFIX:
@@ -125,7 +139,7 @@ class Families:
 
         def add(base, source, link=None):
             base = base if base in self.heads else self.forms.get(base, base)
-            if base == w or base not in self.heads or len(base) < 2 or source != "same" and not self.simpler(base, w):
+            if base == w or base not in self.heads or len(base) < 2 or (w, base) in self.apart or source != "same" and not self.simpler(base, w):
                 return
             link = link or spelling_link(w, base) or spelling_link(w, base.lower()) or prefixed.get(base)
             if link is not None:
@@ -145,7 +159,7 @@ class Families:
             add(b, "runon")
         for b in self.links[w]:
             add(b, "link")
-        for b in self.pool.inflected.get(w, ()):
+        for b in self.lemmas(w):
             add(b, "inflected", spelling_link(w, b) or ("~", "suffix"))
         other = self.senses.same_as(w)
         if other and other in self.heads and other != w:
@@ -164,13 +178,17 @@ class Families:
                         add(base, "rule")
         return out
 
-    def alike(self, w, base):
+    def alike(self, w, base, senses=6):
         """How close the main meaning of w is to the nearest meaning of base."""
         mine = [g for g in self.gloss[w] if g in self.vectors.row]
-        theirs = [s["gloss"] for s in self.senses.all[base][:6]]
+        theirs = [s["gloss"] for s in self.senses.all[base][:senses]]
         if not mine or not theirs:
             return 0.0
         return float((self.vectors.of(mine) @ self.vectors.of(theirs).T).max())
+
+    def from_a_lesser_meaning(self, w, base, near):
+        """True when w comes from a meaning of base that few people think of: "humoral" is about the humors of the body, not about fun."""
+        return near >= 0.4 and self.alike(w, base, 2) < min(0.25, near - 0.2)
 
     def accept(self, w, base, affix, kind, sources):
         """Says why w belongs to base's family, or None."""
@@ -180,11 +198,15 @@ class Families:
         if "same" in sources:
             return "another name for it"
         near = self.alike(w, base)
+        if kind == "suffix" and affix not in VERY_REGULAR and self.from_a_lesser_meaning(w, base, near):
+            return None
         if "named" in sources:
             # a definition that uses the base is good evidence, unless the two meanings have nothing in common
             return "defined by it" if near >= {"A": -1, "B": 0.2, "C": 0.3}[level] else None
         if theirs + 1.0 < mine:
             return None  # a base much rarer than the word does not explain it
+        if theirs < mine + 0.3 and "inflected" not in sources and not w.endswith("ly") and self.alike(w, base, 2) < 0.3:
+            return None  # nor does one that is no better known and mostly means something else: "feckless", "feck"
         if kind == "prefix" and affix == "un" and self.kind[w] == "noun" or level == "C" and "inflected" not in sources:
             return None
         if "inflected" in sources and near >= 0.3:
@@ -243,7 +265,7 @@ class Families:
 
     def heads_of_families(self, tier, max_bonus=0.7):
         """Picks each family's head: the base, unless a derived word is clearly met more often. Returns {word: head}."""
-        z = self.pool.zipf
+        z = {w: max(1.0, self.pool.zipf.get(w, 0)) for w in self.heads}  # below 1 the frequency list has no numbers
         groups = collections.defaultdict(list)
         for w in self.heads:
             groups[self.root(w)].append(w)
@@ -254,7 +276,8 @@ class Families:
                 while x in self.parent:
                     x = self.parent[x]
                     depth += 1
-                return (z.get(w, 0) - max_bonus * depth, -len(w), w)
+                plain = max_bonus if self.why.get(w, (0, ""))[1] not in VERY_REGULAR else 1.5
+                return (round(z[w] - (max_bonus * (depth - 1) + plain if depth else 0), 3), -len(w), w)
             best = min(tier[w] for w in members)
             head = max((w for w in members if tier[w] == best), key=score)
             for w in members:

@@ -1,0 +1,476 @@
+#!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["numpy==2.5.5", "msgpack==1.2.4", "orjson==3.13.0"]
+# ///
+"""Tests of the code that builds the word database, on small made-up inputs. The finished database has its own checks (verify.py).
+
+    uv run data/test_lexicon.py
+"""
+import gzip
+import json
+import os
+import re
+import sqlite3
+import sys
+import tempfile
+import types
+import unittest
+import zipfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+import msgpack  # noqa: E402
+import numpy as np  # noqa: E402
+
+import verify  # noqa: E402
+from lexicon import (books, difficulty, families, flags, gaps, headwords, inflect, lists, oewn, options, passages, pseudowords, roots,  # noqa: E402
+                     sentences, senses, webster1913, wiktionary, writer)
+
+
+class Bag:
+    """Stands in for the vectors of a language model: two texts are alike when they share words."""
+
+    def __init__(self):
+        self.row, self.seen = self, {}
+
+    def __contains__(self, text):
+        return True
+
+    def of(self, texts):
+        out = np.zeros((len(texts), 400), dtype=np.float32)
+        for i, t in enumerate(texts):
+            for w in set(re.findall(r"[a-z]+", t.lower())) - {"a", "an", "the", "of", "to", "or", "in", "and", "not"}:
+                out[i, self.seen.setdefault(w, len(self.seen))] = 1
+        return out / np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9)
+
+    def alike(self, a, b):
+        return float(self.of([a])[0] @ self.of([b])[0])
+
+
+def sense(gloss, pos="noun", **more):
+    return {"pos": pos, "gloss": gloss, "src": "oewn", "synset": None, "field": None, "tags": [], "links": set(), "ants": set(), "syns": set(),
+            "examples": [], "topics": [], "count": 0, **more}
+
+
+def meanings(table):
+    """An object with what families and options read from Senses. table: {word: [senses]}"""
+    s = types.SimpleNamespace(all=table, hints={w: [] for w in table})
+    s.main_glosses = lambda w: [table[w][0]["gloss"]]
+    s.main_links = lambda w: table[w][0]["links"]
+    s.same_as = lambda w: None
+    return s
+
+
+class Forms(unittest.TestCase):
+    def test_regular_verbs(self):
+        for w, past, ing, present in [("hope", "hoped", "hoping", "hopes"), ("stop", "stopped", "stopping", "stops"), ("carry", "carried", "carrying", "carries"),
+                                      ("die", "died", "dying", "dies"), ("fix", "fixed", "fixing", "fixes"), ("play", "played", "playing", "plays"),
+                                      ("agree", "agreed", "agreeing", "agrees"), ("open", "opened", "opening", "opens"), ("strip", "stripped", "stripping", "strips"), ("dye", "dyed", "dyeing", "dyes")]:
+            f = inflect.regular(w, "verb")
+            self.assertEqual((f["past"], f["ing"], f["present"]), (past, ing, present), w)
+
+    def test_plurals(self):
+        for w, p in [("cat", "cats"), ("box", "boxes"), ("lady", "ladies"), ("day", "days"), ("church", "churches")]:
+            self.assertEqual(inflect.regular(w, "noun"), {"plural": p})
+        self.assertEqual(inflect.regular("happy", "adjective"), {})
+
+    def test_kinds_from_wiktionary_tags(self):
+        for tags, kind in [({"plural"}, {"plural"}), ({"past", "participle"}, {"participle"}), ({"past"}, {"past"}), ({"gerund"}, {"ing"}),
+                           ({"present", "participle"}, {"ing"}), ({"third-person", "singular", "present"}, {"present"}), ({"comparative"}, {"comparative"}),
+                           ({"superlative"}, {"superlative"}), ({"plural", "past"}, {"past"}), ({"plural", "present"}, set()), ({"third-person", "plural"}, set())]:
+            self.assertEqual(headwords.form_kinds(tags), kind, tags)
+
+    def test_the_form_of_a_gap(self):
+        forms = {"past": ["went"], "participle": ["gone"], "present": ["goes"]}
+        text = "She went home."
+        self.assertEqual(gaps.form_of_gap(text, 4, 4, "go", forms), "past")
+        self.assertIsNone(gaps.form_of_gap("They go home.", 5, 2, "go", forms))
+        self.assertEqual(gaps.form_of_gap("They wend home.", 5, 4, "go", forms), "variant")
+
+
+class Words(unittest.TestCase):
+    def pool(self, **more):
+        lexicon = [
+            {"w": "abate", "p": "verb", "s": [{"g": "To lessen.", "t": []}], "f": [["abates", ["present", "singular", "third-person"]], ["abated", ["past"]], ["abated", ["participle", "past"]]]},
+            {"w": "abates", "p": "verb", "l": [["form_of", "abate", ["form-of", "present", "singular", "third-person"]]]},
+            {"w": "colour", "p": "noun", "s": [{"g": "British spelling of color", "t": ["alt-of"]}]},
+            {"w": "color", "p": "noun", "s": [{"g": "The hue of a thing.", "t": []}]},
+            {"w": "zorp", "p": "noun", "s": [{"g": "A made-up command.", "t": []}]},
+            {"w": "wordle", "p": "noun", "s": [{"g": "A game of words.", "t": []}]},
+            {"w": "Boston", "p": "name"},
+            {"w": "Buddhist", "p": "adjective", "s": [{"g": "Of or relating to Buddhism.", "t": []}]},
+        ]
+        empty = {k: set() for k in ("2of12", "6of12", "3esl", "3of6all", "5d+2a", "neol2016")}
+        old = [{"heads": ["whilom"], "pos": "adverb", "etym": None, "senses": [{"text": "Formerly; once.", "labels": ["Obs"], "field": None, "quotes": []}], "syn": None, "runons": []}]
+        args = dict(oewn_entries=[], synsets={}, enable={"abate", "abates", "abated", "color", "colour"}, twelve=dict(empty, **{"6of12": {"color", "abate", "Buddhist"}}),
+                    yawl={"abate"}, zipf={"abate": 2.4, "wordle": 3.6, "zorp": 0.0, "color": 5}, wikt_entries=lexicon, w1913=old)
+        return headwords.Pool(**{**args, **more})
+
+    def test_sets(self):
+        p = self.pool()
+        p.spelt.add("whilom")
+        chosen, dropped = headwords.candidates(p)
+        self.assertEqual(chosen["abate"], headwords.CORE)
+        self.assertEqual(chosen["Buddhist"], headwords.CORE)
+        self.assertEqual(chosen["wordle"], headwords.MORE)
+        self.assertEqual(chosen["whilom"], headwords.OLD)
+        self.assertEqual(dropped["abates"], "no meaning")
+        p.wikt["abated"].append({"w": "abated", "p": "verb", "s": [{"g": "Lessened.", "t": []}]})
+        self.assertEqual(headwords.reason_to_drop(p, "abated", headwords.CORE), "inflected form")
+        self.assertNotIn("zorp", chosen, "nobody uses it")
+        self.assertNotIn("Boston", chosen, "a name")
+
+    def test_variants_share_one_entry(self):
+        p = self.pool()
+        p.enable -= {"abates", "abated"}
+        chosen, _ = headwords.candidates(p)
+        chosen["colour"] = headwords.CORE
+        self.assertEqual(headwords.fold_variants(p, chosen)["colour"], "color")
+
+    def test_sources_of_a_word(self):
+        self.assertEqual(headwords.source_bits(self.pool(), ["whilom"]), headwords.BIT["webster1913"])
+        self.assertEqual(headwords.source_bits(self.pool(), ["abate"]), sum(headwords.BIT[s] for s in ("enable", "12dicts", "yawl", "wiktionary")))
+
+    def test_inflection_table(self):
+        p = self.pool()
+        s = meanings({"abate": [sense("to lessen", "verb")], "color": [sense("hue")]})
+        t = inflect.table(p, s, {"abate": ["abate"], "color": ["color", "colour"]})
+        self.assertEqual(t["abate"], {"present": ["abates"], "past": ["abated"], "participle": ["abated"]})
+        self.assertEqual(t["color"], {"variant": ["colour"]})
+
+
+class Family(unittest.TestCase):
+    def test_spelling_links(self):
+        for word, base, affix in [("happiness", "happy", "ness"), ("unhappy", "happy", "un"), ("stopped", "stop", "ed"), ("obdurately", "obdurate", "ly"),
+                                  ("creation", "create", "ion"), ("nonstop", "stop", "non")]:
+            self.assertEqual((families.spelling_link(word, base) or [None])[0], affix, word)
+        self.assertIsNone(families.spelling_link("waterfall", "water"))
+
+    def build(self, table, zipf, apart=(), inflected=None):
+        pool = types.SimpleNamespace(zipf=zipf, wikt={}, inflected=inflected or {})
+        heads = {w: 0 for w in table}
+        f = families.Families(heads, pool, meanings(table), {}, Bag(), set(apart)).build([])
+        return f, f.heads_of_families(heads)
+
+    def test_a_family_needs_a_shared_meaning(self):
+        table = {"obdurate": [sense("stubborn and unmoved", "adjective")], "obdurately": [sense("in an obdurate, stubborn and unmoved way", "adverb")],
+                 "sew": [sense("join with thread", "verb")], "sewer": [sense("a drain for waste water")]}
+        _, head = self.build(table, {"obdurate": 2, "sew": 3.5, "sewer": 3.4})
+        self.assertEqual(head["obdurately"], "obdurate")
+        self.assertEqual(head["sewer"], "sewer")
+
+    def test_pairs_kept_apart(self):
+        table = {"slip": [sense("slide by accident", "verb")], "slipper": [sense("a light shoe easy to slip on, slide and slip off")]}
+        zipf = {"slip": 4, "slipper": 3}
+        self.assertEqual(self.build(table, zipf)[1]["slipper"], "slip")
+        self.assertEqual(self.build(table, zipf, {("slipper", "slip")})[1]["slipper"], "slipper")
+
+    def test_unlikely_base_forms_are_ignored(self):
+        f, _ = self.build({"do": [sense("perform", "verb")], "doe": [sense("a female deer")]}, {"do": 6.5, "doe": 3}, inflected={"does": {"do": {"present"}, "doe": {"plural"}}})
+        self.assertEqual(f.lemmas("does"), ["do"])
+
+    def test_an_adverb_does_not_head_its_adjective(self):
+        table = {"sedulous": [sense("diligent and careful", "adjective")], "sedulously": [sense("in a sedulous, diligent and careful way", "adverb")]}
+        self.assertEqual(self.build(table, {"sedulously": 1.2})[1]["sedulously"], "sedulous")
+
+    def test_the_list_of_exceptions_is_well_formed(self):
+        pairs = families.read_apart(os.path.join(HERE, "apart.txt"))
+        self.assertTrue(all(len(p) == 2 for p in pairs))
+        self.assertGreater(len(pairs), 200)
+
+
+class Choices(unittest.TestCase):
+    def test_definitions_that_give_the_word_away(self):
+        head, forms = {"waterfall": "waterfall", "obdurate": "obdurate", "obduracy": "obdurate"}, {"waters": "water"}
+        self.assertEqual(options.own_piece("a steep fall of the water of a river", "waterfall", head, forms), "fall")
+        self.assertEqual(options.own_piece("showing obduracy", "obdurate", head, forms), "obduracy")
+        self.assertIsNone(options.own_piece("stubborn in wrongdoing", "obdurate", head, forms))
+        head = {w: w for w in ("tea", "pot", "teapot", "party")}
+        self.assertEqual(options.own_piece("a pot for tea", "teapot", head, {}), "pot")
+        self.assertIsNone(options.own_piece("a gathering where art is shown", "party", head, {}), "a piece is a word of its own")
+
+    def test_long_definitions_are_cut_at_a_pause(self):
+        self.assertEqual(options.cut_length("short"), 5)
+        long = "a large grey animal with a trunk and two long tusks; it lives in Africa and in Asia, where it is also kept for work in the forests"
+        self.assertEqual(long[:options.cut_length(long)], "a large grey animal with a trunk and two long tusks")
+        self.assertLessEqual(options.cut_length("word " * 80), 150)
+
+    def test_wrong_options_are_wrong(self):
+        table = {"cat": [sense("a small furry animal kept in a house", syns={"puss"})], "puss": [sense("a small furry animal in a house")],
+                 "dog": [sense("a loyal furry animal that barks")], "horse": [sense("a large animal that people ride")],
+                 "cow": [sense("a large animal kept for milk")], "catlike": [sense("a small animal like a cat", "noun")],
+                 "slur": [sense("a rude name for an animal")]}
+        head = {w: "cat" if w == "catlike" else w for w in table}
+        o = options.Options(meanings(table), head, {}, Bag(), {w: 0.0 for w in table}, {}, {"slur"})
+        o.prepare(table)
+        found, how = o.find(["cat"], np.random.default_rng(1))["cat"]
+        self.assertEqual(how, options.CLEAN)
+        self.assertEqual(set(found), {"dog", "horse", "cow"})
+
+    def test_a_giveaway_is_hidden(self):
+        table = {"waterfall": [sense("a steep fall of river water")], "stone": [sense("a small piece of rock")], "bookcase": [sense("a steep case for a book")],
+                 "sunrise": [sense("the rise of the sun over a river")], "teapot": [sense("a pot for a drink of tea made with water")], "tea": [sense("a drink")], "pot": [sense("a deep pan")]}
+        find = lambda t: (o := options.Options(meanings(t), {w: w for w in t}, {}, Bag(), {w: 0.0 for w in t}, {}, set())).prepare(t) or o.find(["waterfall"], np.random.default_rng(1))["waterfall"]
+        self.assertEqual((set((masked := find(table))[0]), masked[1]), ({"bookcase", "sunrise", "teapot"}, options.MASKED), "among words that need a mask too")
+        shared = {"watermill": [sense("a mill driven by a stream")], "waterfowl": [sense("a bird that swims on lakes")], "watershed": [sense("a ridge between two valleys")]}
+        self.assertEqual((set((found := find(table | shared))[0]), found[1]), (set(shared), options.SHARED), "among words with the same piece")
+
+    def test_offensive_words(self):
+        self.assertTrue(flags.offensive("x", [sense("a rude word", tags=["vulgar"])], []))
+        self.assertFalse(flags.offensive("table", [sense("a piece of furniture")], [{"p": "noun", "s": [{"g": "", "t": []}]}]))
+        self.assertFalse(flags.decent("The savage wind blew.", set(), "wind"))
+        self.assertTrue(flags.decent("The savage wind blew.", set(), "savage"))
+
+
+class Sentences(unittest.TestCase):
+    def test_where_the_word_is(self):
+        forms = {"obdurately": "obdurately", "went": "go"}
+        self.assertEqual(sentences.find_word("She went home.", "go", forms), (4, 4))
+        self.assertEqual(sentences.find_word("Go home!", "go", forms), (0, 2))
+        self.assertIsNone(sentences.find_word("A gopher ran.", "go", forms))
+
+    def test_clean_sentences(self):
+        self.assertEqual(sentences.fix("It ’s  fine , he said ."), "It 's fine, he said.")
+        self.assertTrue(sentences.good("The old man was obdurate in his refusal."))
+        for bad in ("Too short.", "It was [sic] an error in the old book.", "See https://example.org for all of the rest."):
+            self.assertFalse(sentences.good(bad), bad)
+        self.assertEqual(sentences.gap("He was obdurate still.", 7, 8), "He was … still.")
+
+    def test_names_and_pieces_of_words_are_not_the_word(self):
+        for text, w, right in [("They met at a séance.", "ance", False), ("Unlike La Toupe, she was gay.", "toupe", False), ("He asked: Toupe or wig?", "toupe", True),
+                               ("Toupe is an old word.", "toupe", True), ("A Buddhist monk came.", "Buddhist", True), ("“Toupe!” he cried.", "toupe", True), ("the toupe fell", "toupe", True)]:
+            start = text.lower().index(w.lower())
+            self.assertEqual(sentences.stands_alone(text, start, len(w), w), right, text)
+
+    def test_references(self):
+        self.assertEqual(sentences.short_reference("1921, Ben Travers, chapter 5, in A Cuckoo in the Nest, Garden City"), "Ben Travers, A Cuckoo in the Nest, 1921")
+        self.assertEqual(sentences.short_reference("no year here"), "")
+
+    def test_choice(self):
+        s = [sense("a big river of ice"), sense("a slow person")]
+        found = sentences.choose(s, (0,), [(0, "The river of ice moved past the big hills.", 4, 5, "oewn", "")], [], [(0.0, "7", "The ice was a big cold river that day.", 4, 3)], lambda b: "Book " + b, Bag())
+        self.assertEqual([x[0] for x in found], [0, None])
+        self.assertEqual(found[1][5], "Book 7")
+        kept = sentences.trim(found * 6, 0)
+        self.assertLessEqual(len(kept), 7)
+        self.assertEqual(kept[0][0], 0)
+
+    def test_reading_books(self):
+        with tempfile.TemporaryDirectory() as d:
+            catalog, book, out = (os.path.join(d, x) for x in ("c.gz", "b.gz", "o.gz"))
+            with gzip.open(catalog, "wt", encoding="utf-8") as f:
+                f.write("Text#,Type,Issued,Title,Language,Authors,Subjects,LoCC,Bookshelves\n"
+                        '7,Text,2000-01-01,A Tale: Of Things,en,"Smith, John (John Q.), 1820-1890",,PR,\n8,Sound,2000-01-01,Noise,en,"X, Y",,PR,\n')
+            names = books.catalog(catalog)
+            self.assertEqual(names, {"7": ("A Tale", "John Smith", 1890, "PR")})
+            text = "CHAPTER I\n\nThe captain was quite obdurate about the matter, and nobody could move him at all. \"Go,\" said he.\n\nThou art obdurate, and hast no pity for the poor man at thy gate this night."
+            with gzip.open(book, "wt", encoding="utf-8") as f:
+                f.write(json.dumps({"id": "7", "text": text}) + "\n" + json.dumps({"id": "9", "text": text}) + "\n")
+            easy = set("the captain was quite about matter and nobody could move him at all".split())
+            self.assertEqual(books.harvest(book, out, {"obdurate": "obdurate"}, easy, names), 1)
+            with gzip.open(out, "rt", encoding="utf-8") as f:
+                word, items = json.loads(f.readline())
+            self.assertEqual(word, "obdurate")
+            score, number, sentence, start, length = items[0]
+            self.assertEqual((number, sentence[start:start + length]), ("7", "obdurate"))
+            self.assertTrue(sentence.startswith("The captain"))
+            wanted, _ = sentences.from_books([out], {"obdurate": 1}, 5)
+            self.assertEqual(len(wanted["obdurate"]), 1)
+
+    def test_passages(self):
+        head = {w: w for w in ("aa", "bb", "cc", "dd", "ee")}
+        text = "x" * 30
+        found = [{"text": "one" + text * 6, "credit": "A", "gaps": [(w, i * 30, 2, None, 0.0) for i, w in enumerate(("aa", "bb", "cc", "dd"))]},
+                 {"text": "two" + text * 6, "credit": "B", "gaps": [(w, i * 30, 2, None, 1.0) for i, w in enumerate(("aa", "bb", "cc", "ee"))]},
+                 {"text": "few" + text * 6, "credit": "C", "gaps": [("aa", 0, 2, None, 0.0), ("aa", 40, 2, None, 0.0), ("bb", 80, 2, None, 0.0), ("cc", 85, 2, None, 0.0)]}]
+        chosen, used = passages.choose(found, head, 10)
+        self.assertEqual(len(chosen), 2, "the third has fewer than four gaps that are apart and of different words")
+        self.assertEqual(used["ee"], 1)
+        self.assertTrue(all(len(p["gaps"]) >= 4 for p in chosen))
+
+
+class Parsers(unittest.TestCase):
+    def test_webster_1913(self):
+        text = ("Front matter\n*** START OF THE BOOK ***\n\nOBDURATE\nOb\"du*rate, a. Etym: [L. obduratus, p. p.]\n\n"
+                "1. Hardened in feelings; stubbornly wicked.\nThe very custom of evil makes the heart obdurate. Hooker.\n\n"
+                "2. Harsh; rugged. [R.]\n\nSyn.\n -- Hard; firm. -- Ob\"du*rate*ly, adv. -- Ob\"du*rate*ness, n.\n\n"
+                "OBDURE; OBDURED\nOb*dure\", a.\n\nDefn: Obdurate; hard. [Obs.]\n\n*** END OF THE BOOK ***\n")
+        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as f:
+            f.write(text)
+        entries = webster1913.parse(f.name)
+        os.unlink(f.name)
+        first, second = entries
+        self.assertEqual((first["heads"], first["pos"]), (["obdurate"], "adjective"))
+        self.assertEqual([s["text"] for s in first["senses"]], ["Hardened in feelings; stubbornly wicked.", "Harsh; rugged."])
+        self.assertEqual(first["senses"][0]["quotes"], [("The very custom of evil makes the heart obdurate.", "Hooker.")])
+        self.assertEqual({r[0] for r in first["runons"]}, {"obdurately", "obdurateness"})
+        self.assertEqual((second["heads"], second["senses"][0]["labels"]), (["obdure", "obdured"], ["Obs"]))
+        self.assertEqual(writer.old_entry(entries[:1]), "a. 1. Hardened in feelings; stubbornly wicked. 2. Harsh; rugged.")
+
+    def test_wiktionary(self):
+        line = json.dumps({"word": "abate", "pos": "verb", "senses": [
+            {"glosses": ["To lessen."], "tags": ["transitive"], "examples": [{"text": "Abate the noise.", "type": "example", "bold_text_offsets": [[0, 5]]}], "synonyms": [{"word": "reduce"}]},
+            {"glosses": ["old form of x"], "tags": ["alt-of"], "alt_of": [{"word": "bate"}]}],
+            "forms": [{"form": "abated", "tags": ["past"]}], "sounds": [{"ipa": "/əˈbeɪt/"}], "etymology_text": "From Old French abatre, to beat down."}).encode()
+        e = wiktionary.slim(line)
+        self.assertEqual((e["w"], e["p"], e["i"], e["o"]), ("abate", "verb", "/əˈbeɪt/", "From Old French abatre, to beat down."))
+        self.assertEqual(e["s"], [{"g": "To lessen.", "t": ["transitive"], "e": [["Abate the noise.", "example", 0, 0, 5, ""]], "y": ["reduce"]}])
+        self.assertEqual(e["l"], [["alt_of", "bate", ["alt-of"]]])
+        self.assertIsNone(wiktionary.slim(json.dumps({"word": "two words", "pos": "noun"}).encode()))
+
+    def test_wordnet(self):
+        xml = ('<?xml version="1.0"?><LexicalResource><Lexicon><LexicalEntry id="e1"><Lemma writtenForm="abate" partOfSpeech="v"><Pronunciation variety="US">əˈbeɪt</Pronunciation></Lemma>'
+               '<Sense id="s1" synset="y1"><SenseRelation relType="antonym" target="s2"/></Sense></LexicalEntry>'
+               '<Synset id="y1" partOfSpeech="v" lexfile="verb.change" members="e1"><Definition>become less</Definition><Example>The storm abated</Example>'
+               '<SynsetRelation relType="hypernym" target="y2"/></Synset></Lexicon></LexicalResource>')
+        with tempfile.NamedTemporaryFile(suffix=".gz", delete=False) as f:
+            f.write(gzip.compress(xml.encode()))
+        entries, synsets = oewn.parse(f.name)
+        os.unlink(f.name)
+        self.assertEqual((entries[0]["lemma"], entries[0]["pos"], entries[0]["ipa"]), ("abate", "verb", {"US": "əˈbeɪt"}))
+        self.assertEqual(entries[0]["senses"], [{"id": "s1", "synset": "y1", "relations": [("antonym", "s2")]}])
+        self.assertEqual((synsets["y1"]["gloss"], synsets["y1"]["examples"], synsets["y1"]["field"]), ("become less", ["The storm abated"], "verb.change"))
+
+    def test_word_lists(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "w.whl")
+            with zipfile.ZipFile(path, "w") as z:
+                z.writestr("wordfreq/data/large_en.msgpack.gz", gzip.compress(msgpack.packb([{"format": "cB"}] + [[] for _ in range(300)] + [["the"], ["cat", "dog"]])))
+            self.assertEqual(lists.wordfreq(path), {"the": 6.0, "cat": 5.99, "dog": 5.99})
+            path = os.path.join(d, "12.zip")
+            with zipfile.ZipFile(path, "w") as z:
+                for n in ("American/6of12", "American/2of12", "American/2of12inf", "American/3esl", "International/3of6all", "International/3of6game", "International/5d+2a", "Special/neol2016", "Special/2of5core"):
+                    z.writestr(n + ".txt", "cat\r\nMr.\r\ntwo words\r\ndog&\r\n-ish\r\n")
+            self.assertEqual(lists.twelve_dicts(path)["3esl"], {"cat", "dog"})
+
+
+class Meanings(unittest.TestCase):
+    def test_tidy(self):
+        self.assertEqual(senses.tidy("  a  thing -- or two ;"), "a thing – or two")
+
+    def test_near_identical_meanings_share_a_group(self):
+        s = types.SimpleNamespace(all={"w": [sense("a big river of ice"), sense("a big river of cold ice"), sense("a slow person")], "none": []})
+        senses.Senses.group(s, Bag())
+        self.assertEqual([x["cluster"] for x in s.all["w"]], [0, 0, 1])
+
+    def test_frequency_counts_every_spelling(self):
+        pool = types.SimpleNamespace(zipf={"color": 5.0, "colour": 5.0, "colors": 4.0})
+        d = difficulty.Difficulty(pool, None, {"color": "color"}, {"color": {"color", "colour", "colors"}, "zorp": {"zorp"}})
+        self.assertAlmostEqual(d.zipf("color"), 5.322, places=3)
+        self.assertEqual(d.zipf("zorp"), 0)
+
+    def test_the_fitted_model_ranks_words_as_people_do(self):
+        with open(os.path.join(HERE, "difficulty.json"), encoding="utf-8") as f:
+            report = json.load(f)["report"]
+        self.assertGreater(report["correlation"], 0.8)
+        judged = difficulty.read_judged(os.path.join(HERE, "judged.tsv"))
+        self.assertTrue(len(judged) >= 200 and all(0 < p < 1 for p in judged.values()))
+
+
+class Parts(unittest.TestCase):
+    def test_word_parts(self):
+        self.assertEqual(roots.spellings("sol- (sun)"), ["sol"])
+        self.assertEqual(roots.spellings("ad-, ac-"), ["ad", "ac"])
+        rows = [("dur-", "root", "Latin", "hard, last", ["obdurate", "during"])]
+        heads = {"obdurate": 0, "obdurately": 0, "during": 0}
+        self.assertEqual(roots.link(rows, heads, {}, {"obdurate": "obdurate", "obdurately": "obdurate", "during": "during"}), {"obdurate": [0], "obdurately": [0], "during": [0]})
+
+    def test_the_file_of_word_parts(self):
+        rows = roots.read(os.path.join(HERE, "roots.tsv"))
+        self.assertGreater(len(rows), 400)
+        self.assertEqual({r[1] for r in rows}, {"prefix", "root", "suffix"})
+        self.assertEqual(len({(r[0], r[3]) for r in rows}), len(rows), "no part is listed twice with one meaning")
+        self.assertTrue(all(len(r[4]) >= 2 and all(r[:4]) for r in rows))
+
+    def test_made_up_words(self):
+        self.assertEqual(pseudowords.problems(["plonty", "house", "mave", "mave"], {"house"}, {"plenty", "house"}), ["house", "mave", "plonty"])
+        self.assertGreaterEqual(len(pseudowords.read(os.path.join(HERE, "pseudowords.txt"))), 200)
+
+
+class Writing(unittest.TestCase):
+    """A small database is written, checked, then damaged in several ways that the checks must notice."""
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self.folder.name, "small.sqlite")
+        with open(os.path.join(HERE, "sources.json"), encoding="utf-8") as f:
+            sources = json.load(f)["sources"]
+        glosses = {"abate": "to become less", "storm": "a violent weather event", "grow": "to become larger", "shrink": "to become smaller", "growth": "the act of growing"}
+        words = list(glosses)
+        table = {w: [dict(sense(g, "verb" if g.startswith("to") else "noun"), cluster=0, brief=len(g), syn_words=set(), ant_words=set())] for w, g in glosses.items()}
+        table["grow"][0]["ant_words"] = {"shrink"}
+        head = {w: w for w in words} | {"growth": "grow"}
+        text = "The noise of the crowd abated when the storm broke over us."
+        self.meta = writer.write(self.path, {
+            "heads": {w: 0 for w in words}, "head_of": head, "zipf": {"abate": 2.4, "storm": 4.5, "grow": 5.1, "shrink": 3.5, "growth": 4.8},
+            "difficulty": {w: 0.0 for w in words}, "field": {w: 0 for w in words}, "field_given": {"storm"}, "field_names": ["Nature"], "offensive": set(), "sources": sources,
+            "senses": table, "test": {w: 0 for w in words}, "near": {"abate": (["grow", "shrink"], 0), "storm": ([], 0)},
+            "misuse": {"shrink": [("storm", "The storm broke over the whole valley at night.")]},
+            "examples": {"abate": [(0, text, 23, 6, "oewn", "", 0.4, "past", ["shrink"])], "storm": [(None, "The storm broke over the whole valley at night.", 4, 5, "gutenberg", "A. Writer, A Book", 0.2, None, [])]},
+            "source_bits": {w: 1 for w in words}, "forms": {"abate": {"past": ["abated"], "participle": ["abated"]}}, "ipa": {}, "origin": {}, "old_entries": {"abate": "v. To lessen."},
+            "roots": [("grow", "root", "Old English", "become larger", [])], "word_roots": {"grow": [0], "growth": [0]},
+            "passages": [{"text": "They grow and shrink, abate and storm.", "credit": "A. Writer, A Book", "difficulty": 0.1,
+                          "gaps": [("grow", 5, 4, None), ("shrink", 14, 6, None), ("abate", 22, 5, None), ("storm", 32, 5, None)]}],
+            "pseudowords": pseudowords.read(os.path.join(HERE, "pseudowords.txt")),
+        }, "test")
+
+    def tearDown(self):
+        self.folder.cleanup()
+
+    def check(self, damage=None):
+        db = sqlite3.connect(self.path)
+        if damage:
+            db.execute(damage)
+            db.commit()
+        c = verify.Check(db)
+        for part in (c.tables, c.words, c.options, c.sentences, c.the_rest):
+            part()
+        db.close()
+        return set(c.errors)
+
+    def test_a_good_database_passes(self):
+        self.assertEqual(self.check(), set())
+        self.assertEqual((self.meta["core_words"], self.meta["core_families"]), (5, 4))
+
+    def test_words_are_in_order_of_use(self):
+        db = sqlite3.connect(self.path)
+        self.assertEqual([r[0] for r in db.execute("SELECT text FROM word ORDER BY id")], ["grow", "growth", "storm", "shrink", "abate"])
+        db.close()
+
+    def test_lists_of_words(self):
+        for ids in ([1], [127, 128, 300], [152_000, 1, 99]):
+            self.assertEqual(verify.numbers(writer.varints(ids)), ids)
+        self.assertIsNone(writer.varints([]))
+        self.assertEqual(verify.numbers(None), [])
+
+    def test_damage_is_noticed(self):
+        for damage, rule in [
+            ("UPDATE example SET start = start + 1 WHERE id = (SELECT min(id) FROM example WHERE form IS NOT NULL)", "a sentence uses its word where it says"),
+            ("UPDATE example SET form = 1 WHERE form IS NOT NULL", "the form of the word in a sentence is right"),
+            ("INSERT INTO link VALUES (5, 0, 0, 1)", "no wrong option is a relative or a synonym"),
+            ("UPDATE word SET flags = 1 WHERE text = 'grow'", "no offensive word is a wrong option"),
+            ("UPDATE word SET head = 2 WHERE text = 'abate'", "a family has one head"),
+            ("UPDATE word SET test = 4 WHERE text = 'storm'", "the tested meaning exists"),
+            ("DELETE FROM sense WHERE word = 3", "a word has a meaning"),
+            ("UPDATE source SET licence = '' WHERE id = 'oewn'", "every source has a licence, a link and a credit"),
+            ("UPDATE meta SET value = '9' WHERE key = 'words'", "the counts in meta are right"),
+            ("INSERT INTO pseudoword VALUES ('storm')", "made-up words are not words"),
+            ("UPDATE gap SET start = 6 WHERE start = 5", "the gaps of a passage are right"),
+            ("DELETE FROM gap WHERE start = 5", "a passage has at least four gaps"),
+            ("UPDATE example SET credit = NULL WHERE source = 3", "book sentences name their book"),
+        ]:
+            with self.subTest(rule):
+                self.assertIn(rule, self.check(damage))
+            self.tearDown()
+            self.setUp()
+
+    def test_what_to_learn_first(self):
+        self.assertGreater(writer.usefulness(3, 0, 0), writer.usefulness(2, 0, 0))
+        self.assertGreater(writer.usefulness(0, 0, 0), writer.usefulness(0, 1, 0))
+        self.assertGreater(writer.usefulness(0, 0, 0), writer.usefulness(0, 0, 2))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)
