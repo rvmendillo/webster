@@ -1,0 +1,19 @@
+"""Small text helpers shared by the build steps."""
+import re
+
+TOKEN = re.compile(r"[A-Za-z]+(?:['-][A-Za-z]+)*")
+STOP = set("""a an the of to in on at by for from with without and or nor but as is are was were be been being am do does did done
+has have had having it its this that these those he she they them his her their one ones who whom whose which what when where why how
+not no than then so such any all some each every other another same own very more most much many few less least into onto upon over under
+out up down off about above below between among through during before after again against if because while until although though can could
+may might must shall should will would used use using usually often especially esp etc eg ie cf something someone somebody anything
+person thing things kind sort type form make made makes making cause causing caused act action state quality condition process result
+part relating pertaining characterized characteristic resembling having found given known called see also you your we our us i me my""".split())
+
+
+def tokens(text):
+    return [t.lower() for t in TOKEN.findall(text)]
+
+
+def content_tokens(text):
+    return [t for t in tokens(text) if t not in STOP and len(t) > 1]
