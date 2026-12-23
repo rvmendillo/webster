@@ -1,0 +1,21 @@
+project: lacuna
+story_location: docs/stories
+development_status:
+  epic-1: in-progress
+  1-1-process-constitution-ci: in-progress
+  1-2-word-database: ready-for-dev
+  epic-2: backlog
+  2-1-level-model-and-tests: ready-for-dev
+  2-2-families-assumed-quick-sort: ready-for-dev
+  epic-3: backlog
+  3-1-scheduler-mastery-plan: ready-for-dev
+  3-2-twelve-question-types: ready-for-dev
+  epic-4: backlog
+  4-1-brand: ready-for-dev
+  4-2-shell-onboarding-today: ready-for-dev
+  4-3-tests: ready-for-dev
+  4-4-words-and-merriam-webster: ready-for-dev
+  4-5-progress-settings-backup: ready-for-dev
+  epic-5: backlog
+  5-1-ui-accessibility-performance: ready-for-dev
+  5-2-docs-ipa-release: ready-for-dev
