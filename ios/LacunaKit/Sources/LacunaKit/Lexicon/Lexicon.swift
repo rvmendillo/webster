@@ -98,12 +98,17 @@ public final class Lexicon: Sendable {
     public func number(of text: String) -> WordID? { numbers[text].map(WordID.init) }
 
     /// The word a spelling belongs to: itself, or the word it is a form of. "Mice" gives "mouse".
-    public func lookUp(_ spelling: String) -> WordID? {
+    public func lookUp(_ spelling: String) -> WordID? { words(spelled: spelling).first }
+
+    /// Every word a spelling can belong to, the likeliest first: "saw" is a tool and a form of "see". A form of a word of a common set
+    /// comes before a word of a rarer set: "ran" is from "run", and only then yarn on a winch.
+    public func words(spelled spelling: String) -> [WordID] {
         for text in [spelling, spelling.lowercased()] {
-            if let id = number(of: text) { return id }
-            if let id = try? database.first("SELECT word FROM form WHERE text = ? ORDER BY word LIMIT 1", .text(text), read: { $0.int(0) }) { return id }
+            let itself = number(of: text), bases = read("SELECT DISTINCT word FROM form WHERE text = ? ORDER BY word", .text(text)) { $0.int(0) }
+            let found = (itself.map { [$0] } ?? []) + bases.filter { $0 != itself }
+            if !found.isEmpty { return found.sorted { tiers[$0] < tiers[$1] } }
         }
-        return nil
+        return []
     }
 
     // MARK: one word, from the file
@@ -240,7 +245,7 @@ public final class Lexicon: Sendable {
         let start = query.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "’", with: "'").lowercased()
         guard !start.isEmpty else { return [] }
         let end = start + "\u{FFFF}"
-        let exact = lookUp(start).map { [$0] } ?? []
+        let exact = words(spelled: start)
         let words = read("SELECT id FROM word WHERE text >= ? COLLATE NOCASE AND text < ? COLLATE NOCASE ORDER BY id LIMIT ?", .text(start), .text(end), .int(limit)) { $0.int(0) }
         let forms = words.count >= limit ? [] : read("SELECT word FROM form WHERE text >= ? AND text < ? ORDER BY word LIMIT ?", .text(start), .text(end), .int(limit)) { $0.int(0) }
         var seen = Set<WordID>()

@@ -33,8 +33,8 @@ SHORT = {"do", "go", "be", "ox"}  # the only words of two letters that build oth
 VERY_REGULAR = {"ly", "ness", "ally", "ability", "ibility", "un", "non", "less", "like", "able", "er", "ish", "ed", "ing"}
 
 
-def read_apart(path):
-    """The pairs of data/apart.txt."""
+def read_pairs(path):
+    """The pairs of words in data/apart.txt or data/same.txt."""
     with open(path, encoding="utf-8") as f:
         return {tuple(line.split()) for line in f if line.strip() and not line.startswith("#")}
 
@@ -122,7 +122,10 @@ class Families:
         own = {t for t, _ in own_pieces(brief, w, self.itself, self.forms)}
         if not own or len({t for t in tokens(brief) if len(t) > 1 and t not in FRAME and t not in own}) > 1:
             return None
-        bases = {b for t in own for b in (t, self.forms.get(t, t), t.capitalize(), self.forms.get(t.capitalize(), t), *self.lemmas(t)) if b in self.heads and b != w}
+        bases = set()
+        for t in own:
+            itself = {b for b in (t, t.capitalize()) if b in self.heads and b != w}  # "species" is not a form of "specie" here
+            bases |= itself or {b for b in (self.forms.get(t, t), self.forms.get(t.capitalize(), t), *self.lemmas(t)) if b in self.heads and b != w}
         bases = bases or {b for t in own for b in self.stems(t) if b != w}
         return min(bases, key=lambda b: (self.pool.zipf.get(b.lower(), 0), b), default=None)
 

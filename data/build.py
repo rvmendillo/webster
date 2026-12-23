@@ -151,7 +151,7 @@ class Build:
         """{word: set}, {variant spelling: word}, {inflected form or variant: word}, {word: all its spellings}."""
         pool = self.step("pool")
         chosen, _ = headwords.candidates(pool)
-        variants = headwords.fold_variants(pool, chosen)
+        variants = headwords.fold_variants(pool, chosen, families.read_pairs(os.path.join(HERE, "apart.txt")), families.read_pairs(os.path.join(HERE, "same.txt")))
         spelled = collections.defaultdict(list)
         for w in chosen:
             spelled[variants.get(w, w)].append(w)
@@ -210,14 +210,14 @@ class Build:
         s = senses.Senses(pool, heads, variants, senses.sense_counts(self.path("wordnet3")))
         s.resolve_synonyms()
         self.vectors().add(s.texts())
-        s.rank(self.vectors())
+        s.rank(self.vectors(), senses.read_meanings(os.path.join(HERE, "meanings.tsv")))
         s.group(self.vectors())
         return s
 
     def families(self):
         pool, (heads, _, forms, _), s = self.step("pool"), self.step("words"), self.meanings()
         runons = [(h, r) for es in pool.old.values() for e in es for h in e["heads"] for r, _ in e["runons"] if r in heads and h in heads and r != h]
-        f = families.Families(heads, pool, s, forms, self.vectors(), families.read_apart(os.path.join(HERE, "apart.txt"))).build(runons)
+        f = families.Families(heads, pool, s, forms, self.vectors(), families.read_pairs(os.path.join(HERE, "apart.txt"))).build(runons)
         return f.heads_of_families(heads), {w: f.why[w] for w in f.parent}
 
     def levels(self):

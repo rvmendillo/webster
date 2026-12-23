@@ -4,6 +4,7 @@ Sets: 0 Core (Open English WordNet, ENABLE, 12Dicts), 1 More (words of other dic
 and Wiktionary words that people use today), 2 Old (only in Webster's 1913).
 """
 import collections
+import difflib
 import re
 
 from .text import STOP
@@ -15,10 +16,15 @@ BIT = {s: 1 << i for i, s in enumerate(SOURCES)}
 LOWER = re.compile(r"^[a-z]+(?:[-'][a-z]+)*$")
 TITLE = re.compile(r"^[A-Z][a-z]+(?:-[A-Za-z]+)*$")
 ROMAN = re.compile(r"^m{0,3}(?:cm|cd|d?c{0,3})(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})$")
+# "Alternative spelling of X", "UK and Commonwealth standard spelling of X", but not "A vigorous form of yoga"
+LABEL = (r"(?:alternative|obsolete|archaic|dated|rare|uncommon|less common|non-?standard|standard|dialectal|informal|colloquial|regional|superseded|elongated|feminist|censored|"
+         r"filter-avoidance|shortened|contracted|apheretic|aphetic|syncopic|pronunciation|eye[- ]dialect|etymologically incorrect|historical|former|older|old|early modern|modern|poetic|"
+         r"nonce|humorous|deliberate|misspelled|chiefly|capitali[sz]ed|hyphenated|English|British|UK|US|USA|American|North American|Canadian|Canada|Australian|Australia|New Zealand|"
+         r"Commonwealth|Irish|Ireland|Scottish|Scotland|Non-Oxford|Oxford|South Africa|South African|Philippines?|Indian?|African-American Vernacular|African-American|Southern US|Southern|"
+         r"Northern|Northern England|Northern Ireland|Appalachian?|Midland|Ozarks?|Lincolnshire|Singapore|Hong Kong)")
 VARIANT_GLOSS = re.compile(
-    r"^(?:[A-Z][\w,/' ()-]*\s)?(?:spelling|form|version|variant|letter-case form|typography|rendering|pronunciation spelling|"
-    r"(?:regional|dated|obsolete|archaic|rare|nonstandard|dialectal|informal|less common|alternative)\s+\w+)\s+of\s+([A-Za-z'-]+)"
-    r"(?:\s\([^)]*\))?[.,;:]?$")
+    rf"^(?:(?:[A-Z][\w,/' ()-]*\s)?(?:spelling|letter-case form|typography)|(?:An? )?{LABEL}(?:(?:, and |, | and | or | ){LABEL})* (?:form|version|variant|rendering)|(?:An? )?variant)"
+    r"\s+of\s+([A-Za-z'-]+)(?:\s\([^)]*\))?[.,;:]?$", re.I)
 # what Webster's 1913 says of a spelling that is only a form of another word: "Imp. & p. p. of Lend.", ", pl. of Phalanx.", "Of Know"
 LEAD = r"^\W*(?:(?i:\([^)]*\)|obs|the|an?|both|sing|indic|pres|archaic|old|contr|contracted|irregular|strong|same|form|pers|3d|2d|1st|3rd|2nd|first|third|second)\b\W*)*"
 FORM_OF = (r"(?:(?i:imp|imperative|p|pr|pl|plur|plural|pret|preterit|compar|superl|comparative|superlative|past|participle|present|gen|genitive|pers|pat tense)\b.{0,40}\bof\b\W{0,2}(?:[A-Z]|th[ia][st]\b)"
@@ -53,6 +59,7 @@ class Pool:
         self.inflected = collections.defaultdict(dict)  # form -> {lemma: {kinds}}
         self.paradigm = collections.defaultdict(lambda: collections.defaultdict(list))  # word -> {kind: [forms, usual one first]}
         self.variant_of = collections.defaultdict(collections.Counter)  # spelling -> {headword: votes}
+        self.alternative = set()  # (spelling, headword) where both are in use
         self.misspelt = {}
         self.separate = twelve["2of12"] | twelve["6of12"]  # lists that leave out inflections unless defined on their own
         self.listed = set().union(*(twelve[k] for k in ("2of12", "6of12", "3esl", "3of6all", "5d+2a", "neol2016")))
@@ -76,6 +83,8 @@ class Pool:
                 self.inflected[w].setdefault(target, set()).update(form_kinds(tags))
             elif kind == "alt_of" and not tags & NOT_VARIANT:
                 self.variant_of[w][target] += 1
+                if "alternative" in tags and not tags & UNUSUAL:
+                    self.alternative.add((w, target))
         real = []
         for s in e.get("s", []):
             m = VARIANT_GLOSS.match(s["g"])
@@ -153,6 +162,14 @@ def only_a_form(pool, w):
     return base_of(pool, w) is not None
 
 
+def an_old_form(pool, w):
+    """True for a form whose own meaning nobody uses any more: "bays", also baize, or "it's", also "there is" in a dialect."""
+    if w not in pool.wikt or w in pool.oewn or w in GRAMMAR or in_use(pool, w):
+        return False
+    base = base_of(pool, w)
+    return "'" in w or bool(base) and not w.endswith(("ing", "ed")) and pool.zipf.get(base, 0) > pool.zipf.get(w, 0)
+
+
 def in_use(pool, w):
     """True when Wiktionary has a meaning of w that is not old, rare or local."""
     return any(not set(s["t"]) & FADED for e in pool.wikt.get(w, ()) for s in e["s"])
@@ -192,9 +209,9 @@ def candidates(pool, more_zipf=1.5):
         if LOWER.match(w):
             consider(w, CORE)
     for w in sorted(pool.enable) + sorted(x for x in pool.listed if LOWER.match(x)):
-        consider(w, CORE if not only_a_form(pool, w) else MORE if in_use(pool, w) else OLD)
+        consider(w, CORE if not only_a_form(pool, w) and not an_old_form(pool, w) else MORE if in_use(pool, w) else OLD)
     for w in sorted(pool.listed | set(pool.oewn)):
-        if TITLE.match(w) and w.lower() not in chosen and is_capital_word(pool, w):
+        if TITLE.match(w) and len(w) > 2 and w.lower() not in chosen and is_capital_word(pool, w):  # "Ga" and "Hz" are symbols
             consider(w, CORE)
     for w in sorted(pool.yawl):
         consider(w, MORE)
@@ -230,6 +247,8 @@ def reason_to_drop(pool, w, tier):
         return "misspelling"
     if w in pool.inflected and not pool.separately_defined(w) or only_a_form(pool, w) and not in_use(pool, w) and w not in pool.old:
         return "inflected form"
+    if an_old_form(pool, w) and w not in pool.old:
+        return "inflected form"
     if "-" in w and w not in pool.listed and w not in pool.enable and w not in pool.wikt and w not in pool.old:
         return "phrase with a hyphen"
     if tier == OLD and w not in pool.spelt and w not in pool.yawl:
@@ -251,6 +270,8 @@ RELATING = re.compile(
     r"Adher|Suggest|Reminiscent|According|Descri|Denot|Native|Influenced|Associated|Like|Containing|Using|Speaking|Situated)", re.I)
 
 
+# names of cities and people to the rules below, but in every dictionary as words too
+ALSO_WORDS = {"Ashanti", "Bluetooth", "Cassandra", "Dvorak", "Gullah", "Huron", "Kyrgyz", "Malagasy", "Syriac", "Vietcong", "Wi-Fi", "Yakima"}
 TRIBE = re.compile(r"\b(?:peoples?|tribe|ethnic|nation|indigenous|native|inhabitant|descended)\b")
 OF_A_PLACE = re.compile(r"(?:[ae]n|ic|ish|ese|ene|ite|oic|ous|ch)$")
 
@@ -261,7 +282,7 @@ def is_capital_word(pool, w):
     Wiktionary finds a meaning for nearly every name: "Barbados" is also "to press-gang", "Peoria" a tribe. So a word that is a
     name too, and that WordNet does not have, must look like one that is made from a name, or be rare enough not to be a city."""
     entries, known = pool.wikt.get(w, []), w in pool.oewn
-    name = w in pool.names and not known
+    name = w in pool.names and not known and w not in ALSO_WORDS
     rare = pool.zipf.get(w.lower(), 0) < 2.7
     everyday = any(w in pool.twelve[x] for x in ("6of12", "3esl"))
     for e in entries:
@@ -283,8 +304,53 @@ def is_used(pool, w, entries, more_zipf):
     return any(not set(s["t"]) & (BAD_TAGS | DIALECT | {"vulgar", "offensive", "slur"}) for e in entries for s in e["s"])
 
 
-def fold_variants(pool, chosen):
-    """Maps each variant spelling to one headword. Returns {variant: headword}."""
+def out_of_use(pool, w):
+    """True when Wiktionary has only meanings of w that nobody uses any more, or that belong to a dialect."""
+    return all(set(s["t"]) & (FADED - {"dated", "rare"}) for e in pool.wikt[w] for s in e["s"])
+
+
+def look_alike(a, b):
+    return difflib.SequenceMatcher(None, a, b, autojunk=False).ratio() >= 0.6
+
+
+def meanings_of(pool, w):
+    """WordNet's meanings of a word, the first one first."""
+    return list(dict.fromkeys(s["synset"] for e in pool.oewn.get(w, ()) for s in e["senses"]))
+
+
+def twins(pool, a, b):
+    """True for two spellings of one word, such as "theatre" and "theater". "Storey" and "story" share only one meaning."""
+    x, y = meanings_of(pool, a), meanings_of(pool, b)
+    return bool(x and y) and x[0] in y and y[0] in x and 2 * len(set(x) & set(y)) >= len(set(x) | set(y))
+
+
+BRITISH = [(re.compile(old), new) for old, new in (
+    (r"re$", "er"), (r"(?<!glam)our", "or"), (r"is(e[drs]?|ing|ation|ations|able)$", r"iz\1"), (r"ys(e[drs]?|ing)$", r"yz\1"), (r"ll(ed|er|ing|ers)$", r"l\1"),
+    (r"^grey", "gray"), (r"ence$", "ense"), (r"plough", "plow"), (r"mould", "mold"))]
+
+
+def american(pool, a, b):
+    """The American one of two spellings, as Merriam-Webster prefers, or None when they differ in another way or no short list has it."""
+    for british, other in ((a, b), (b, a)):
+        if other in pool.separate and any(old.sub(new, british) == other for old, new in BRITISH):
+            return other
+    return None
+
+
+def same_word(pool, a, b, apart=frozenset()):
+    """Whether a, which some dictionary calls a variant of b, is only another spelling. "Exam" can stand for "examine", and "risque" was "risk"
+    once, but WordNet gives them nothing in common. apart: pairs that are never one word."""
+    if (a, b) in apart or (b, a) in apart:
+        return False
+    if a.replace("-", "") == b.replace("-", "") and not (a.startswith("re-") or b.startswith("re-")) or set(meanings_of(pool, a)) & set(meanings_of(pool, b)):
+        return True
+    if a in pool.oewn and b in pool.oewn:
+        return (a, b) in pool.alternative and look_alike(a, b)
+    return a not in pool.wikt or look_alike(a, b)
+
+
+def fold_variants(pool, chosen, apart=frozenset(), same=frozenset()):
+    """Maps each variant spelling to one headword. Returns {variant: headword}. apart, same: pairs that were decided by hand."""
     def weight(w):
         return (w in pool.separate, w in pool.enable, w in pool.listed, w in pool.oewn, pool.zipf.get(w, 0), -len(w), w)
 
@@ -296,19 +362,32 @@ def fold_variants(pool, chosen):
         return w
 
     for w in sorted(chosen):
-        if w in pool.wikt:
-            continue  # has meanings of its own
         targets = [t for t, _ in pool.variant_of.get(w, collections.Counter()).most_common() if t in chosen and t != w]
+        alike = [t for t in targets if twins(pool, w, t)]
+        if not alike and w in pool.wikt and (not out_of_use(pool, w) or w in pool.oewn or w in GRAMMAR or w not in pool.listed):
+            continue  # has meanings of its own, and not only old ones: "tho" is "though"
+        targets = alike or targets
         if not targets and w in pool.old:
             targets = old_references(pool, w, chosen)
         if not targets and "-" in w and w.replace("-", "") in chosen:
             targets = [w.replace("-", "")]
-        if not targets:
+        if not targets or not same_word(pool, w, targets[0], apart):
             continue
         a, b = find(w), find(targets[0])
         if a != b:
-            keep, drop = (a, b) if weight(a) > weight(b) else (b, a)
+            # "pontil" has no entry but as another name for "punty": the word that is defined stays
+            keep, drop = (a, b) if weight(a) > weight(b) and (look_alike(a, b) or b not in pool.wikt) else (b, a)
+            if american(pool, a, b) == drop:
+                keep, drop = drop, keep
             parent[drop] = keep
+    for w in sorted(chosen):
+        for old, new in BRITISH:
+            other = old.sub(new, w)
+            if other != w and other in chosen and twins(pool, w, other) and find(w) != find(other):
+                parent[find(w)] = find(other)
+    for w, other in sorted(same):
+        if w in chosen and other in chosen and find(w) != find(other):
+            parent[find(w)] = find(other)
     return {w: find(w) for w in chosen if find(w) != w}
 
 

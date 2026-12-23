@@ -88,7 +88,8 @@ public struct LevelModel: Sendable {
     /// From someone who knows a few hundred words to someone who knows nearly all.
     static let abilities = stride(from: -10.0, through: 7.0001, by: 0.1).map { $0 }
     static let slopes = [0.55, 0.7, 0.85, 1.0, 1.2, 1.5]
-    static let falseClaims = [0.01, 0.03, 0.07, 0.13, 0.22, 0.35, 0.55, 0.8]
+    /// At the last one a claim says nothing: this person says "I know it" about every word.
+    static let falseClaims = [0.01, 0.03, 0.07, 0.13, 0.22, 0.35, 0.55, 0.8, 0.98]
     /// Real people do not follow a curve exactly, so an answer counts for a little less than the model says…
     static let trust = 0.85
     /// …and more than this many answers count no more than this many.

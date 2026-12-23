@@ -65,16 +65,16 @@ struct Masker {
     private func piece(_ token: String, _ low: String, _ head: WordID) -> String? {
         if Self.stop.contains(token), token != low { return nil }
         if let found = shared(token, low) { return found }
-        guard let base = lexicon.lookUp(token) else { return nil }
         // a relative may look different: "went" for "go"
-        return shared(lexicon.text(base).lowercased(), low) ?? (lexicon.head(base) == head ? token : nil)
+        let bases = lexicon.words(spelled: token)
+        return bases.lazy.compactMap { shared(lexicon.text($0).lowercased(), low) }.first ?? (bases.contains { lexicon.head($0) == head } ? token : nil)
     }
 
     private func shared(_ token: String, _ low: String) -> String? {
         if token.count >= 4, low.contains(token) { return token }
         if low.count >= 4, token.contains(low) { return low }
         if token.count == 3 { // "tea" and "pot" in "teapot", but not "art" in "party"
-            if low.hasPrefix(token), isWord(low.dropFirst(3).drop { $0 == "-" }) || low.hasSuffix(token), isWord(Substring(low.dropLast(3).replacing(/-+$/, with: ""))) { return token }
+            if low.hasPrefix(token) && isWord(low.dropFirst(3).drop { $0 == "-" }) || low.hasSuffix(token) && isWord(Substring(low.dropLast(3).replacing(/-+$/, with: ""))) { return token }
         }
         let parts = low.split(separator: "-").map(String.init)
         for part in [low] + (parts.count > 1 ? parts : []) { // "improving" and "self-improvement", "Christianity" and "dechristianize"
@@ -106,7 +106,7 @@ struct Masker {
 
     /// The text with only the word itself hidden, in any of its forms.
     func hide(only id: WordID, in text: String) -> (text: String, count: Int) {
-        Self.hide(Self.tokens(text).filter { lexicon.lookUp($0.text) == id }, in: text)
+        Self.hide(Self.tokens(text).filter { lexicon.words(spelled: $0.text).contains(id) }, in: text)
     }
 
     private static func hide(_ tokens: [Token], in text: String) -> (text: String, count: Int) {

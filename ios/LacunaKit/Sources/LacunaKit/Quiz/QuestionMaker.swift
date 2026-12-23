@@ -60,7 +60,7 @@ public struct QuestionMaker: Sendable {
 
     private func reverse(_ id: WordID, _ random: inout some RandomNumberGenerator) -> Question.Choice? {
         guard let sense = tested(id) else { return nil }
-        let near = lexicon.wrongOptions(for: id).filter { masker.pieces(in: sense.brief, givingAway: $0).isEmpty || lexicon.giveaway(id) == .shared }
+        let near = distinct(lexicon.wrongOptions(for: id), from: [id]).filter { masker.pieces(in: sense.brief, givingAway: $0).isEmpty || lexicon.giveaway(id) == .shared }
         let others = Array(near.prefix(6).shuffled(using: &random).prefix(3))
         guard others.count == 3 else { return nil }
         let shown = masker.hide(id, in: sense.brief, unlessIn: others)
@@ -78,9 +78,10 @@ public struct QuestionMaker: Sendable {
     private func opposite(_ id: WordID, _ random: inout some RandomNumberGenerator) -> Question.Choice? {
         guard let sense = tested(id), let right = partners(of: id, .antonym, sense: sense.id).first else { return nil }
         // one word with the same meaning is the trap for those who only see that two words belong together
-        let trap = partners(of: id, .synonym, sense: sense.id).first { lexicon.head($0) != lexicon.head(right) }
-        let others = lexicon.wrongOpposites(for: id).filter { trap.map(lexicon.head) != lexicon.head($0) && lexicon.head($0) != lexicon.head(right) }
-        let wrong = (trap.map { [$0] } ?? []) + others.shuffled(using: &random)
+        let opposites = Set(lexicon.links(of: id).filter { $0.kind == .antonym }.map(\.other))
+        let trap = partners(of: id, .synonym, sense: sense.id).first { !areRelated($0, right) && !opposites.contains($0) }
+        let others = lexicon.wrongOpposites(for: id).filter { trap.map(lexicon.head) != lexicon.head($0) && !areRelated($0, right) }
+        let wrong = distinct((trap.map { [$0] } ?? []) + others.shuffled(using: &random), from: [id, right])
         guard wrong.count >= 3 else { return nil }
         return choice(.word(lexicon.text(id), sense.part), right: wordOption(right), wrong: wrong.prefix(3).map(wordOption), &random)
     }
@@ -96,12 +97,11 @@ public struct QuestionMaker: Sendable {
         // "equ-, equal" in "equal" would ask nothing
         let parts = lexicon.parts(of: id).filter { masker.pieces(in: $0.meaning, givingAway: id).isEmpty }
         guard let part = parts.randomElement(using: &random) else { return nil }
-        let words = Masker.contentWords(part.meaning)
-        let others = lexicon.allParts().filter { $0.kind == part.kind && $0.part != part.part && Masker.contentWords($0.meaning).isDisjoint(with: words) }
+        // "against" and "against, opposite" are the same answer, and so are "before" and "before"
+        func words(_ part: WordPart) -> Set<String> { Set(Masker.tokens(part.meaning).map { $0.text.lowercased() }).subtracting(["a", "an", "the", "of", "to", "in", "and", "or"]) }
+        let others = lexicon.allParts().filter { $0.kind == part.kind && $0.part != part.part && words($0).isDisjoint(with: words(part)) }
         var wrong: [WordPart] = []
-        for other in others.shuffled(using: &random) where wrong.count < 3 {
-            if wrong.allSatisfy({ Masker.contentWords($0.meaning).isDisjoint(with: Masker.contentWords(other.meaning)) }) { wrong.append(other) }
-        }
+        for other in others.shuffled(using: &random) where wrong.count < 3 && wrong.allSatisfy({ words($0).isDisjoint(with: words(other)) }) { wrong.append(other) }
         guard wrong.count == 3 else { return nil }
         return choice(.part(part.spelling, in: lexicon.text(id), language: part.language), right: Question.Option(part.meaning, note: part.spelling),
                       wrong: wrong.map { Question.Option($0.meaning, note: $0.spelling) }, &random)
@@ -151,8 +151,19 @@ public struct QuestionMaker: Sendable {
 
     /// Wrong options that have nothing to do with these other words either.
     private func unrelated(to id: WordID, and others: [WordID]) -> [WordID] {
-        let taken = Set(others.map(lexicon.head)), linked = Set(others.flatMap { lexicon.links(of: $0).map { lexicon.head($0.other) } })
-        return lexicon.wrongOptions(for: id).filter { !taken.contains(lexicon.head($0)) && !linked.contains(lexicon.head($0)) }
+        distinct(lexicon.wrongOptions(for: id), from: [id] + others).filter { option in others.allSatisfy { !areRelated(option, $0) } }
+    }
+
+    /// Two words of one family, or words that a dictionary links as synonyms, whichever of the two entries says so.
+    private func areRelated(_ a: WordID, _ b: WordID) -> Bool {
+        func links(_ x: WordID) -> Set<WordID> { Set(lexicon.links(of: x).filter { $0.kind == .synonym }.map { lexicon.head($0.other) }) }
+        return lexicon.head(a) == lexicon.head(b) || links(a).contains(lexicon.head(b)) || links(b).contains(lexicon.head(a))
+    }
+
+    /// Without words that are spelled like another one but for a capital: "Saturn" and "saturn".
+    private func distinct(_ ids: [WordID], from others: [WordID]) -> [WordID] {
+        var seen = Set(others.map { lexicon.text($0).lowercased() })
+        return ids.filter { seen.insert(lexicon.text($0).lowercased()).inserted }
     }
 
     private func wordOption(_ id: WordID) -> Question.Option { Question.Option(lexicon.text(id), note: tested(id)?.brief) }
@@ -176,7 +187,7 @@ public struct QuestionMaker: Sendable {
     private func whichMeaning(_ id: WordID, _ random: inout some RandomNumberGenerator) -> Question.Choice? {
         let senses = lexicon.senses(of: id), test = lexicon.testedSense(id)
         // only sentences that a dictionary gave for one meaning; the meaning that is studied first
-        let attached = lexicon.examples(of: id).filter { $0.sense != nil }
+        let attached = lexicon.examples(of: id).filter { $0.sense != nil && $0.form != .variant }
         let tested = attached.filter { $0.sense == test }
         guard let example = (tested.isEmpty ? attached : tested).randomElement(using: &random), let sense = senses.first(where: { $0.id == example.sense }) else { return nil }
         var clusters: Set<Int> = [sense.cluster], wrong: [Sense] = []

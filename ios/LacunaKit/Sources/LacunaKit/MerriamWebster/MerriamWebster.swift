@@ -65,7 +65,7 @@ public struct MerriamWebster: Sendable {
     }
 
     /// A key is written as a UUID: 32 hexadecimal digits in five groups.
-    public static func isPlausible(key: String) -> Bool { key.range(of: "^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$", options: .regularExpression) != nil }
+    public static func isPlausible(key: String) -> Bool { key.wholeMatch(of: /[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}/) != nil }
 
     func request(_ word: String, key: String) -> URLRequest? {
         var parts = URLComponents(url: api.appendingPathComponent(word), resolvingAgainstBaseURL: false)

@@ -10,9 +10,12 @@ import tarfile
 from .headwords import POINTER, VARIANT_GLOSS
 from .text import FRAME, tokens
 
-OBSOLETE = {"obsolete", "archaic", "dated", "historical"}
-WEAK = OBSOLETE | {"rare", "uncommon", "dialectal", "nonstandard", "nonce-word", "slang", "Internet", "informal", "vulgar", "colloquial",
-                   "UK", "Scotland", "Australia", "New-Zealand", "Ireland", "in-compounds", "poetic", "humorous", "India", "Philippines", "Singapore"}
+GONE = {"obsolete", "archaic"}
+OBSOLETE = GONE | {"dated", "historical"}
+SELDOM = {"dated", "historical", "rare", "uncommon", "dialectal", "nonstandard", "nonce-word", "in-compounds", "poetic", "humorous", "Scotland", "India", "Philippines",
+          "Singapore"}
+LOOSE = {"slang", "Internet", "informal", "vulgar", "colloquial", "UK", "Australia", "New-Zealand", "Ireland"}
+FUNCTION = {"pronoun", "determiner", "article", "conjunction", "preposition"}  # "thee" is archaic, and that is all it is
 OLD_LABELS = {"Obs", "R", "Archaic", "Prov. Eng", "Scot"}
 KEEP_TAGS = ["obsolete", "archaic", "dated", "rare", "informal", "slang", "vulgar", "offensive", "derogatory", "slur", "formal", "literary",
              "poetic", "humorous", "historical", "figuratively", "UK", "US", "Australia", "Scotland", "Ireland", "Canada", "India", "transitive",
@@ -47,6 +50,12 @@ def tidy(gloss):
     return g
 
 
+def fading(tags):
+    """How far the labels of a meaning move it from everyday use: 0 not at all, 1 out of use."""
+    tags = set(tags)
+    return 1.0 if tags & GONE else 0.6 if tags & SELDOM else 0.3 if tags & LOOSE else 0.0
+
+
 def says_something(gloss):
     return len(re.findall(r"\w", gloss)) >= 2 and not QUOTE.match(gloss) and not points_back(gloss)
 
@@ -71,6 +80,13 @@ SAME_AS = re.compile(r"^(?:[Aa]n? |[Tt]he )?([A-Za-z][a-z'-]+)\.?$")
 COUNT_LINE = re.compile(r"^([^%\s]+)%(\d):(\d\d):(\d\d):([^:]*):(\S*) \d+ (\d+)$")
 
 
+def read_meanings(path):
+    """{word: pieces of its main definition} from data/meanings.tsv."""
+    with open(path, encoding="utf-8") as f:
+        rows = [line.rstrip("\n").split("\t") for line in f if line.strip() and not line.startswith("#")]
+    return {word: pieces.split("|") for word, pieces in rows}
+
+
 def sense_counts(path):
     """How often each WordNet 3.0 sense was met in tagged text: {Open English WordNet sense id: count}."""
     out = {}
@@ -93,22 +109,21 @@ class Senses:
             spellings[h].append(v)
         self.spellings = spellings
         self.lemma_of_sense = {s["id"]: e["lemma"] for es in pool.oewn.values() for e in es for s in e["senses"]}
-        self.all, self.hints, self.main = {}, {}, {}
+        self.all, self.hints, self.order, self.main = {}, {}, {}, {}
         for w in heads:
-            self.all[w], self.hints[w] = self.collect(w)
+            self.all[w], self.hints[w], self.order[w] = self.collect(w)
 
     def __getstate__(self):
         return {k: v for k, v in self.__dict__.items() if k != "pool"}  # the pool is large and has a file of its own
 
     def collect(self, w):
-        """All meanings of a word in dictionary order, and what Wiktionary puts first for each part of speech."""
+        """All meanings of a word in dictionary order, what Wiktionary puts first for each part of speech, and its order of the parts of speech."""
         pool, out = self.pool, []
         spelled = self.spellings[w]
         wikt = [e for s in spelled for e in pool.wikt.get(s, [])]
-        hints = []  # (part of speech, definition) of living Wiktionary senses, in order
-        for e in wikt:
-            live = [s for s in e["s"] if not set(s["t"]) & WEAK and not VARIANT_GLOSS.match(s["g"])]
-            hints += [(e["p"], tidy(s["g"])) for s in live[:4]]
+        # (part of speech, definition, how far from everyday use), in Wiktionary's order, without what is out of use unless nothing else is left
+        hints = [(e["p"], tidy(s["g"]), fading(s["t"])) for e in wikt for s in [s for s in e["s"] if not VARIANT_GLOSS.match(s["g"])][:4]]
+        hints = [h for h in hints if h[2] < 1] or hints
         seen_synsets = set()
         for e in (e for s in spelled for e in pool.oewn.get(s, [])):
             for s in e["senses"]:
@@ -135,7 +150,7 @@ class Senses:
                 per_pos[e["p"]] += 1
                 out.append({"pos": e["p"], "gloss": tidy(s["g"]), "src": "wiktionary", "synset": None, "field": None, "tags": tags,
                             "links": set(), "ants": set(s.get("n", [])), "syns": set(s.get("y", [])), "examples": s.get("e", []),
-                            "topics": s.get("d", []), "count": 0, "weak": bool(set(s["t"]) & WEAK)})
+                            "topics": s.get("d", []), "count": 0, "faded": fading(s["t"])})
         if not out:
             for spelling in spelled:
                 for e in pool.old.get(spelling, []):
@@ -144,7 +159,7 @@ class Senses:
                         out.append({"pos": e["pos"] or "noun", "gloss": tidy(s["text"]), "src": "webster1913", "synset": None, "field": None,
                                     "tags": tags, "links": set(), "ants": set(), "syns": set(), "examples": s["quotes"],
                                     "topics": [s["field"]] if s["field"] else [], "count": 0})
-        return out, hints
+        return out, hints, list(dict.fromkeys(e["p"] for e in wikt))
 
     def oewn_tags(self, sense):
         out = []
@@ -178,11 +193,11 @@ class Senses:
 
     def texts(self):
         out = {s["gloss"] for senses in self.all.values() for s in senses}
-        out |= {g for w, hints in self.hints.items() if any(s["src"] == "oewn" for s in self.all[w]) for _, g in hints}
+        out |= {h[1] for w, hints in self.hints.items() if any(s["src"] == "oewn" for s in self.all[w]) for h in hints}
         return out
 
-    def rank(self, vectors):
-        """Puts each word's most used meaning first.
+    def rank(self, vectors, chosen={}):
+        """Puts each word's most used meaning first. chosen: {word: pieces of the right definition} for words that were checked by hand.
 
         WordNet counts how often a meaning was met in tagged text, but most words were never tagged. For those, the
         meaning that matches Wiktionary's first living definition comes first.
@@ -191,44 +206,49 @@ class Senses:
             if not senses:
                 self.main[w] = None
                 continue
-            order = []
-            for p, _ in self.hints[w]:
-                if p not in order:
-                    order.append(p)
+            order, hints, known = self.order[w], self.hints[w], any(s["src"] == "oewn" for s in senses)
             total = collections.Counter()
             for s in senses:
                 total[s["pos"]] += s["count"]
             tagged = sum(total.values())
             near = None
-            if len(senses) > 1 and self.hints[w]:
-                a = vectors.of([s["gloss"] for s in senses])
-                b = vectors.of([g for _, g in self.hints[w]]) if any(s["src"] == "oewn" for s in senses) else None
-                near = a @ b.T if b is not None else None
+            if len(senses) > 1 and hints and known:
+                near = vectors.of([s["gloss"] for s in senses]) @ vectors.of([h[1] for h in hints]).T
             circular = [self.circular(w, s["gloss"]) for s in senses]
             scores = []
             for i, s in enumerate(senses):
-                x = -0.04 * i
+                x = -0.03 * i
                 if tagged:
                     x += 1.3 * s["count"] / (tagged + 4)  # a handful of taggings says little
                 if tagged >= 5:
                     pass
                 elif s["pos"] in order:
-                    x -= 0.15 * order.index(s["pos"])
+                    x -= 0.25 * order.index(s["pos"])
                 else:
                     x -= 0.5
                 if near is not None:
                     # a definition of Wiktionary is of course like itself
-                    most = 1.0 if s["src"] == "oewn" else 0.55
-                    x += max((min(most, float(near[i, j])) - 0.06 * j if self.hints[w][j][0] == s["pos"] else 0.0) for j in range(near.shape[1])) * (0.5 if tagged >= 5 else 1.0)
+                    most = 1.0 if s["src"] == "oewn" else 0.5
+                    x += max((min(most, float(near[i, j])) - 0.1 * j - 0.7 * hints[j][2] if hints[j][0] == s["pos"] else 0.0) for j in range(near.shape[1])) * (0.5 if tagged >= 5 else 1.0)
+                if known and s["src"] != "oewn":
+                    x -= 0.35  # WordNet leaves out what is seldom used
                 if circular[i]:
-                    x -= 1.0
-                if set(s["tags"]) & OBSOLETE or s.get("weak"):
-                    x -= 1.0
+                    x -= 0.6
+                x -= s.get("faded", fading(s["tags"])) * (0.2 if s["pos"] in FUNCTION else 1.0)
                 scores.append(x)
             best = max(range(len(senses)), key=lambda i: scores[i])
-            if near is not None and tagged < 5:
-                best = self.first_in_wiktionary(w, near, best, circular)
-                scores[best] = max(scores)
+            if near is not None and tagged < 5 and not hints[0][2] and hints[0][0] == senses[best]["pos"]:
+                # the meaning that says the same as the first one of Wiktionary
+                fit = [i for i, s in enumerate(senses) if s["pos"] == hints[0][0] and not set(s["tags"]) & OBSOLETE and not circular[i] and near[i, 0] >= 0.45]
+                first = max(fit, key=lambda i: near[i, 0], default=best)
+                if senses[best]["count"] <= senses[first]["count"] + 1:
+                    best = first
+            for piece in chosen.get(w, ()):
+                found = [i for i, s in enumerate(senses) if piece.lower() in s["gloss"].lower()]
+                if found:
+                    best = found[0]
+                    break
+            scores[best] = max(scores) + 1
             kinds = sorted({s["pos"] for s in senses}, key=lambda p: -max(scores[i] for i, s in enumerate(senses) if s["pos"] == p))
             self.all[w] = [senses[i] for i in sorted(range(len(senses)), key=lambda i: (kinds.index(senses[i]["pos"]), i != best, -scores[i] if senses[i]["src"] == "oewn" and not tagged else i))]
             self.main[w] = 0
@@ -236,18 +256,8 @@ class Senses:
     def circular(self, w, gloss):
         """True for a meaning that only leads to another meaning of the same word: "to play a fanfare", "the quantity contained in a jug"."""
         words = {t for t in tokens(gloss) if len(t) > 1}
-        own = {t for t in words if t == w.lower() or w in self.pool.inflected.get(t, ())}
+        own = {t for t in words if t == w.lower() or w in self.pool.inflected.get(t, ()) and t not in self.all}
         return bool(own) and len(words - own - FRAME) < 2
-
-    def first_in_wiktionary(self, w, near, best, circular, sure=0.5):
-        """The meaning that says the same as the first of Wiktionary's living meanings that has a counterpart, when hardly any meaning was tagged."""
-        senses, hints = self.all[w], self.hints[w]
-        for j, (pos, _) in enumerate(hints[:3]):
-            fit = [i for i, s in enumerate(senses) if pos == hints[0][0] == s["pos"] and near[i, j] >= sure and not set(s["tags"]) & OBSOLETE and not circular[i]]
-            if fit:
-                first = max(fit, key=lambda i: near[i, j])
-                return first if senses[best]["count"] <= senses[first]["count"] + 1 else best
-        return best
 
     def group(self, vectors, same=0.38):
         """Numbers the meanings of a word so that near-identical ones share a number. A test never sets those against each other."""

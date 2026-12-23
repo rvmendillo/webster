@@ -1,0 +1,27 @@
+# Two spellings of one word that the rules do not find. The first belongs to the second, as in Merriam-Webster's dictionaries,
+# which call the first a British spelling or a variant of the second.
+aeroplane airplane
+ageing aging
+amidst amid
+amongst among
+axe ax
+cheque check
+draught draft
+draughty drafty
+furore furor
+gaol jail
+gaoler jailer
+gramme gram
+kerb curb
+marvellous marvelous
+marvellously marvelously
+mollusc mollusk
+moult molt
+phoney phony
+practise practice
+sceptic skeptic
+scepticism skepticism
+storey story
+sulphur sulfur
+tyre tire
+waggon wagon

@@ -160,6 +160,62 @@ class Words(unittest.TestCase):
         chosen["colour"] = headwords.CORE
         self.assertEqual(headwords.fold_variants(p, chosen)["colour"], "color")
 
+    def test_what_is_only_another_spelling(self):
+        p = self.pool()
+        entry = lambda *synsets: [{"lemma": "x", "pos": "noun", "senses": [{"id": s, "synset": s, "relations": []} for s in synsets]}]
+        p.oewn.update({"theater": entry("play", "war"), "theatre": entry("play", "war"), "storey": entry("floor"), "story": entry("tale", "floor"), "exam": entry("test"), "examine": entry("look"),
+                       "inhumane": entry("cruel"), "inhuman": entry("unlike"), "vice": entry("sin"), "vise": entry("tool")})
+        self.assertTrue(headwords.twins(p, "theatre", "theater"))
+        self.assertFalse(headwords.twins(p, "storey", "story"), "they share one meaning")
+        self.assertFalse(headwords.twins(p, "storey", "none"))
+        self.assertTrue(headwords.same_word(p, "storey", "story"))
+        self.assertFalse(headwords.same_word(p, "exam", "examine"))
+        p.alternative.add(("inhumane", "inhuman"))
+        self.assertTrue(headwords.same_word(p, "inhumane", "inhuman"))
+        self.assertFalse(headwords.same_word(p, "inhumane", "inhuman", {("inhuman", "inhumane")}), "unless it was decided by hand")
+        self.assertTrue(headwords.same_word(p, "hot-dog", "hotdog"))
+        p.wikt["chon"] = p.wikt["jun"] = [{"w": "x", "p": "noun", "s": [{"g": "Money.", "t": []}]}]
+        self.assertFalse(headwords.same_word(p, "chon", "jun"))
+        p.separate |= {"theater", "color", "analyze", "gray"}
+        self.assertEqual([headwords.american(p, *x) for x in (("theatre", "theater"), ("color", "colour"), ("analyse", "analyze"), ("grey", "gray"), ("greyhound", "grayhound"), ("vise", "vice"))],
+                         ["theater", "color", "analyze", "gray", None, None])
+        chosen = {w: headwords.CORE for w in ("theater", "theatre", "storey", "story", "vise", "vice", "exam", "examine")}
+        p.variant_of["exam"]["examine"] = 1
+        self.assertEqual(headwords.fold_variants(p, chosen), {"theatre": "theater"})
+        self.assertEqual(headwords.fold_variants(p, chosen, same={("storey", "story"), ("a", "b")}), {"theatre": "theater", "storey": "story"})
+
+    def test_a_form_of_poetry_is_no_variant(self):
+        for gloss in ("Alternative spelling of colour", "UK and Commonwealth standard spelling of color.", "Obsolete form of kestrel.", "A variant of jeep (sense 2)", "American, Canadian, and Philippines standard spelling of aluminium.",
+                      "Dated spelling of gaol", "Alternative letter-case form of nadir"):
+            self.assertRegex(gloss, headwords.VARIANT_GLOSS)
+        for gloss in ("A modern, vigorous form of yoga", "The people who ride a form of transportation.", "Material in the form of fibres.", "A form of poker", "A version of events"):
+            self.assertNotRegex(gloss, headwords.VARIANT_GLOSS)
+
+    def test_a_name_is_not_a_word_because_someone_made_a_verb_of_it(self):
+        p = self.pool()
+        word = lambda pos, gloss: [{"w": "x", "p": pos, "s": [{"g": gloss, "t": []}]}]
+        p.names |= {"Barbados", "Peoria", "Cora", "Celsius", "Adriatic", "Huron", "Stockholm"}
+        p.wikt.update({"Barbados": word("verb", "To press-gang."), "Peoria": word("noun", "A member of a Native American tribe."), "Cora": word("noun", "A member of the Cora people."),
+                       "Celsius": word("adjective", "Relating to a scale."), "Adriatic": word("adjective", "Of or pertaining to the Adriatic Sea."), "Huron": word("noun", "A member of the Wyandot people."),
+                       "Mede": word("noun", "An inhabitant of Media."), "Hispanicize": word("verb", "To make Spanish.")})
+        p.listed |= {"Barbados", "Hispanicize"}
+        p.zipf.update({"barbados": 3.4, "peoria": 3.0, "cora": 2.2, "celsius": 3.3, "adriatic": 2.9, "huron": 3.1})
+        p.twelve["6of12"].add("Celsius")
+        self.assertEqual([w for w in p.wikt if w[0].isupper() and headwords.is_capital_word(p, w)], ["Buddhist", "Cora", "Celsius", "Adriatic", "Huron", "Mede", "Hispanicize"])
+
+    def test_an_old_meaning_does_not_make_a_word_of_a_form(self):
+        p = self.pool()
+        entry = lambda w, *tags: [{"w": w, "p": "noun", "s": [{"g": "A thing apart.", "t": list(tags)}]}]
+        p.wikt.update({"bays": entry("bays", "obsolete"), "bay": entry("bay"), "it's": entry("it's", "dialectal"), "madding": entry("madding", "archaic"), "reins": entry("reins")})
+        p.inflected.update({"bays": {"bay": {"plural"}}, "madding": {"mad": {"ing"}}, "reins": {"rein": {"plural"}}})
+        p.zipf.update({"bay": 4.5, "bays": 3.3, "mad": 5, "madding": 2, "rein": 3.4, "reins": 3.3})
+        self.assertEqual([w for w in ("bays", "it's", "madding", "reins", "bay", "none") if headwords.an_old_form(p, w)], ["bays", "it's"])
+        self.assertEqual(headwords.reason_to_drop(p, "bays", headwords.CORE), "inflected form")
+        p.old["bays"] = [{"heads": ["bays"], "pos": "noun", "senses": [{"text": "See Baize, a cloth.", "labels": [], "field": None, "quotes": []}, {"text": "A kind of cloth.", "labels": [], "field": None, "quotes": []}]}]
+        p.enable |= {"bays"}
+        p.spelt.add("bays")
+        self.assertEqual(headwords.candidates(p)[0]["bays"], headwords.OLD)
+
     def test_sources_of_a_word(self):
         self.assertEqual(headwords.source_bits(self.pool(), ["whilom"]), headwords.BIT["webster1913"])
         self.assertEqual(headwords.source_bits(self.pool(), ["abate"]), sum(headwords.BIT[s] for s in ("enable", "12dicts", "yawl", "wiktionary")))
@@ -200,11 +256,20 @@ class Family(unittest.TestCase):
 
     def test_a_word_that_is_only_a_base_and_grammar(self):
         table = {"tetanus": [sense("a serious infection of the nerves")], "tetanal": [sense("Of or relating to tetanus", "adjective")], "shear": [sense("cut the wool off", "verb")], "sheep": [sense("a woolly animal")],
-                 "sheepshearer": [sense("One who shears sheep")], "shipmate": [sense("an associate on the same ship")], "ship": [sense("a large boat")], "tickle": [sense("touch lightly", "verb")],
+                 "sheepshearer": [sense("One who shears sheep")], "shipmate": [sense("an old sailor on the same ship")], "ship": [sense("a large boat")], "tickle": [sense("touch lightly", "verb")],
                  "tickling": [sense("the act of tickling")]}
         f, heads = self.build(table, {"tetanus": 3, "shear": 3, "sheep": 4.4, "ship": 5, "tickle": 3}, inflected={"shears": {"shear": {"present"}}, "tickling": {"tickle": {"ing"}}})
         self.assertEqual({w: heads[w] for w in ("tetanal", "sheepshearer", "shipmate", "tickling")}, {"tetanal": "tetanus", "sheepshearer": "shear", "shipmate": "shipmate", "tickling": "tickle"})
         self.assertEqual(f.why["tetanal"][2], "made of it")
+
+    def test_one_more_word_does_not_make_a_meaning(self):
+        table = {"podzol": [sense("an infertile acid soil")], "podzolize": [sense("To transform into podzol.", "verb")], "lyophobe": [sense("A lyophobic substance.")],
+                 "lyophobic": [sense("that has little liking for its solvent", "adjective")], "species": [sense("a kind of living thing")], "specie": [sense("coins, not paper")],
+                 "speciocide": [sense("The destruction of a species.")], "ogre": [sense("a cruel giant that eats people")], "ogrishly": [sense("In an ogrish manner.", "adverb")]}
+        f, heads = self.build(table, {"podzol": 1, "lyophobic": 1, "species": 5, "specie": 2, "ogre": 3}, inflected={"species": {"specie": {"plural"}}})
+        self.assertEqual({w: heads[w] for w in table}, {"podzol": "podzol", "podzolize": "podzol", "lyophobe": "lyophobe", "lyophobic": "lyophobe", "species": "species", "specie": "specie",
+                                                        "speciocide": "species", "ogre": "ogre", "ogrishly": "ogre"})
+        self.assertEqual(f.stems("proactiveness"), set())
 
     def test_unlikely_base_forms_are_ignored(self):
         f, _ = self.build({"do": [sense("perform", "verb")], "doe": [sense("a female deer")]}, {"do": 6.5, "doe": 3}, inflected={"does": {"do": {"present"}, "doe": {"plural"}}})
@@ -215,9 +280,12 @@ class Family(unittest.TestCase):
         self.assertEqual(self.build(table, {"sedulously": 1.2})[1]["sedulously"], "sedulous")
 
     def test_the_list_of_exceptions_is_well_formed(self):
-        pairs = families.read_apart(os.path.join(HERE, "apart.txt"))
+        pairs = families.read_pairs(os.path.join(HERE, "apart.txt"))
         self.assertTrue(all(len(p) == 2 for p in pairs))
         self.assertGreater(len(pairs), 200)
+        same = families.read_pairs(os.path.join(HERE, "same.txt"))
+        self.assertTrue(all(len(p) == 2 for p in same) and not same & pairs and not {(b, a) for a, b in same} & pairs)
+        self.assertGreater(len(senses.read_meanings(os.path.join(HERE, "meanings.tsv"))), 200)
 
 
 class Choices(unittest.TestCase):
@@ -477,15 +545,37 @@ class Meanings(unittest.TestCase):
         self.assertEqual([senses.has_meaning(pool, [w]) for w in ("ice", "graystone", "colour", "hue", "lent", "whilom", "none")], [True, False, False, True, False, True, False])
         self.assertTrue(senses.has_meaning(pool, ["colour", "hue"]), "one spelling is enough")
 
+    def rank(self, table, hints={}, order={}, chosen={}, inflected={}):
+        """The first meaning of each word after ranking. hints: {word: [(part of speech, definition of Wiktionary, how far from everyday use)]}"""
+        s = types.SimpleNamespace(all=table, hints={w: hints.get(w, []) for w in table}, order={w: order.get(w, list(dict.fromkeys(h[0] for h in hints.get(w, [])))) for w in table}, main={},
+                                  pool=types.SimpleNamespace(inflected=inflected))
+        s.circular = lambda *a: senses.Senses.circular(s, *a)
+        senses.Senses.rank(s, Bag(), chosen)
+        return {w: s.all[w][0]["gloss"] for w in table if s.all[w]}
+
     def test_the_main_meaning_is_the_first_of_wiktionary(self):
-        s = types.SimpleNamespace(all={"forte": [sense("the strong part of a sword blade"), sense("a strong point or talent of a person"), sense("loud", "adjective")]},
-                                  hints={"forte": [("noun", "a talent; a strong point"), ("noun", "the strong part of a sword blade")]}, main={})
-        s.first_in_wiktionary = lambda *a, **k: senses.Senses.first_in_wiktionary(s, *a, **k)
-        senses.Senses.rank(s, Bag())
-        self.assertEqual(s.all["forte"][0]["gloss"], "a strong point or talent of a person")
-        s.all["forte"][1]["count"] = 3
-        senses.Senses.rank(s, Bag())
-        self.assertEqual(s.all["forte"][0]["gloss"], "the strong part of a sword blade", "unless people were seen to use another one")
+        forte = lambda count=0: {"forte": [sense("the strong part of a sword blade"), sense("a strong point or talent of a person", count=0), sense("loud", "adjective")], "none": []}
+        hints = {"forte": [("noun", "a talent; a strong point", 0), ("noun", "the strong part of a sword blade", 0)]}
+        self.assertEqual(self.rank(forte(), hints)["forte"], "a strong point or talent of a person")
+        used = forte()
+        used["forte"][0]["count"] = 3
+        self.assertEqual(self.rank(used, hints)["forte"], "the strong part of a sword blade", "unless people were seen to use another one")
+        self.assertEqual(self.rank(forte(), hints, chosen={"forte": ["no such thing", "LOUD"]})["forte"], "loud", "what was chosen by hand comes first")
+
+    def test_a_side_meaning_does_not_come_first(self):
+        jug = {"jug": [sense("the quantity contained in a jug"), sense("a large bottle with a narrow mouth")]}
+        self.assertEqual(self.rank(jug)["jug"], "a large bottle with a narrow mouth", "a meaning that leads to another one")
+        phial = {"phial": [sense("To put a liquid into a phial or as if into a phial.", "verb", src="wiktionary"), sense("a small bottle for a drug")]}
+        hints = {"phial": [("noun", "a glass vessel, a small bottle", 0.6), ("verb", "To put a liquid into a phial or as if into a phial.", 0)]}
+        self.assertEqual(self.rank(phial, hints)["phial"], "a small bottle for a drug", "a part of speech that WordNet leaves out")
+        thee = {"thee": [sense("To address someone as thee, not as you.", "verb", src="wiktionary"), sense("You, the one spoken to.", "pronoun", src="wiktionary", tags=["archaic"], faded=1.0)]}
+        self.assertEqual(self.rank(thee, order={"thee": ["pronoun", "verb"]})["thee"], "You, the one spoken to.", "a pronoun may be old")
+        self.assertEqual([senses.fading(t) for t in ([], ["transitive"], ["slang"], ["slang", "dated"], ["rare", "obsolete"])], [0, 0, 0.3, 0.6, 1])
+
+    def test_a_form_that_is_a_word_too_does_not_make_a_meaning_circular(self):
+        s = types.SimpleNamespace(all={"acoustic": [], "acoustics": []}, pool=types.SimpleNamespace(inflected={"acoustics": {"acoustic": {"plural"}}, "fights": {"fight": {"present"}}}))
+        self.assertFalse(senses.Senses.circular(s, "acoustic", "of or relating to the science of acoustics"))
+        self.assertTrue(senses.Senses.circular(s, "fight", "one who fights, a fighter by trade"[:14]))
 
     def test_one_style_for_every_dictionary(self):
         for gloss, shown in [("a steep fall", "A steep fall"), ("A steep fall.", "A steep fall"), ("To end. To kill.", "To end. To kill."), ("pH below 7.", "pH below 7"), ("fish, meat, etc.", "Fish, meat, etc."),

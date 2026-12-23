@@ -51,15 +51,10 @@ public enum Backup {
     /// The store must be closed first and opened again afterwards.
     public static func restore(_ url: URL, over target: URL) throws {
         _ = try inspect(url)
-        let files = FileManager.default
-        let copy = target.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
-        defer { try? files.removeItem(at: copy) }
-        try files.copyItem(at: url, to: copy)
-        if files.fileExists(atPath: target.path) {
-            _ = try files.replaceItemAt(target, withItemAt: copy)
-        } else {
-            try files.moveItem(at: copy, to: target)
-        }
+        let data = try Data(contentsOf: url)
+        // what SQLite may have left beside a broken file belongs to that file, not to the backup
+        for side in ["-journal", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: target.path + side) }
+        try data.write(to: target, options: .atomic)
     }
 
     /// Keeps the newest seven copies. Only files with exactly our kind of name are touched.
