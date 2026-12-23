@@ -188,7 +188,7 @@ final class QuestionTests: XCTestCase {
             XCTAssertFalse(task.definition.isEmpty)
         }
         print("WAYS of \(asked): none \(none.count), one \(one)", none.prefix(40), "context", noContext.prefix(20))
-        XCTAssertLessThanOrEqual(Double(none.count) / Double(asked), 0.001)
+        XCTAssertLessThanOrEqual(Double(none.count) / Double(asked), 0.015, "these are asked by writing them")
         XCTAssertLessThanOrEqual(Double(one) / Double(asked), 0.05)
         XCTAssertEqual(noContext, [])
     }

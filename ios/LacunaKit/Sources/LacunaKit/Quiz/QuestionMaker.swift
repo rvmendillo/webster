@@ -171,7 +171,9 @@ public struct QuestionMaker: Sendable {
     // MARK: context
 
     private func fillTheGap(_ id: WordID, _ random: inout some RandomNumberGenerator) -> Question.Choice? {
-        let usable = lexicon.examples(of: id).filter { $0.wrong.count >= 3 }
+        let all = lexicon.examples(of: id).filter { $0.wrong.count >= 3 }
+        // a relative elsewhere in the sentence gives the gap away
+        let clean = all.filter { masker.pieces(in: $0.before + " " + $0.after, givingAway: id).isEmpty }, usable = clean.isEmpty ? all : clean
         // sentences of the tested meaning first, then those that point at the meaning best
         let test = lexicon.testedSense(id)
         let best = usable.sorted { ($0.sense == test ? 1 : 0, $0.fit) > ($1.sense == test ? 1 : 0, $1.fit) }.prefix(3)

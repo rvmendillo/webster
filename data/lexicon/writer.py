@@ -115,7 +115,7 @@ def write(path, d, version):
             near = near if len(near) >= 3 else []  # a gap needs three wrong words
             fit = max(0, min(100, round(fit * 100)))
             # Fill the gap, Right use, or Which meaning: a sentence that belongs to one of three clearly different meanings
-            if near or len(d["misuse"].get(w, [])) >= 2 and shows_use(text, form, fit) or sense is not None and len({s["cluster"] for s in d["senses"][w]}) >= 3:
+            if near or len(d["misuse"].get(w, [])) >= 2 and shows_use(text, form, fit) or sense is not None and form != "variant" and len({s["cluster"] for s in d["senses"][w]}) >= 3:
                 in_context.add(w)
             examples.append((n, number[w], sense, text, start, length, KINDS.index(form) if form else None, WRITTEN_BY.index(source), credit(name),
                              fit, varints([number[c] for c in near])))

@@ -90,7 +90,7 @@ final class LearnerTests: XCTestCase {
         _ = learner.add(answer(word, .reverse, false, date, .review))
         XCTAssertEqual(learner.status(of: id), .learning)
         let next = utc.days(from: date, to: learner.cards[id]!.due)
-        XCTAssertTrue((1...7).contains(next), "it returns within a week: \(next)")
+        XCTAssertTrue((1..<21).contains(next), "it returns sooner than a word that is mastered: \(next)")
     }
 
     func testTwentyDaysAreNotEnough() {

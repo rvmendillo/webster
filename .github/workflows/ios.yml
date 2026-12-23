@@ -32,7 +32,11 @@ jobs:
           echo "DEVELOPER_DIR=$x/Contents/Developer" >> "$GITHUB_ENV"
       - run: xcodebuild -version && swift --version
       - name: Unpack the words and make the project
-        run: brew install xcodegen && { test -f data/lexicon.sqlite.xz && ios/bootstrap.sh || { touch ios/Lacuna/Resources/lexicon.sqlite; cd ios && xcodegen generate; }; }
+        run: |
+          curl -sSfL --retry 4 -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.45.4/xcodegen.zip
+          echo "090ec29491aad50aec10631bf6e62253fed733c50f3aab0f5ffc86bc170bdbef  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          PATH="$RUNNER_TEMP/xcodegen/bin:$PATH" ios/bootstrap.sh
       - name: Archive (unsigned)
         working-directory: ios
         run: |
@@ -40,12 +44,6 @@ jobs:
           xcodebuild -project Lacuna.xcodeproj -scheme Lacuna -configuration Release -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/Lacuna.xcarchive" CODE_SIGNING_ALLOWED=NO archive > "$RUNNER_TEMP/archive.log" 2>&1 \
             || { grep -E "error:|warning:" "$RUNNER_TEMP/archive.log" | sort -u | head -80; tail -5 "$RUNNER_TEMP/archive.log"; exit 1; }
-      - name: Compile the UI tests
-        working-directory: ios
-        run: |
-          set -o pipefail
-          xcodebuild -project Lacuna.xcodeproj -scheme Lacuna -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build-for-testing > "$RUNNER_TEMP/tests.log" 2>&1 \
-            || { grep -E "error:|warning:" "$RUNNER_TEMP/tests.log" | sort -u | head -80; tail -5 "$RUNNER_TEMP/tests.log"; exit 1; }
       - name: Package the IPA
         run: |
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
@@ -56,3 +54,46 @@ jobs:
           name: Lacuna-unsigned-ipa
           path: ${{ runner.temp }}/ipa/Lacuna.ipa
           if-no-files-found: error
+
+  ui:
+    needs: build
+    runs-on: macos-26-intel
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPhone, iPad]
+        tests: [FlowTests, LookTests]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Newest Xcode 26
+        run: |
+          x=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          echo "DEVELOPER_DIR=$x/Contents/Developer" >> "$GITHUB_ENV"
+      - name: Unpack the words and make the project
+        run: |
+          curl -sSfL --retry 4 -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.45.4/xcodegen.zip
+          echo "090ec29491aad50aec10631bf6e62253fed733c50f3aab0f5ffc86bc170bdbef  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          PATH="$RUNNER_TEMP/xcodegen/bin:$PATH" ios/bootstrap.sh
+      - name: UI tests on a simulator
+        working-directory: ios
+        run: |
+          udid=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS-26")) | .value[] | select(.name | test("^${{ matrix.device }}"))][0].udid')
+          test -n "$udid" && test "$udid" != null
+          set -o pipefail
+          xcodebuild -project Lacuna.xcodeproj -scheme Lacuna -destination "id=$udid" -only-testing:LacunaUITests/${{ matrix.tests }} \
+            -resultBundlePath "$RUNNER_TEMP/ui.xcresult" CODE_SIGNING_ALLOWED=NO test > "$RUNNER_TEMP/ui.log" 2>&1 \
+            || { grep -E "error:|Test Case.*(failed|passed)" "$RUNNER_TEMP/ui.log" | sort -u | head -80; tail -5 "$RUNNER_TEMP/ui.log"; exit 1; }
+          grep -E "Test Case.*passed" "$RUNNER_TEMP/ui.log"
+      - name: Take the screenshots out
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/shots"
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/ui.xcresult" --output-path "$RUNNER_TEMP/shots" || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: screenshots-${{ matrix.device }}-${{ matrix.tests }}
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: warn

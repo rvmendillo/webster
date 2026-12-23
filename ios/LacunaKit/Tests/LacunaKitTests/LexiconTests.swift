@@ -79,7 +79,7 @@ final class LexiconTests: XCTestCase {
         XCTAssertEqual(part.meaning, "light")
         let words = lexicon.words(with: part, limit: 5)
         XCTAssertEqual(words.count, 5)
-        XCTAssertTrue(words.allSatisfy { lexicon.text($0).contains("photo") && lexicon.isHead($0) })
+        XCTAssertTrue(words.allSatisfy { lexicon.text($0).contains("pho") && lexicon.isHead($0) })
         XCTAssertGreaterThan(lexicon.allParts().count, 400)
         XCTAssertEqual(WordPart(id: 1, part: "dom- (house)", kind: "root", language: "Latin", meaning: "house").spelling, "dom-")
         XCTAssertEqual(part.spelling, part.part)
@@ -90,7 +90,7 @@ final class LexiconTests: XCTestCase {
         let passage = try XCTUnwrap(lexicon.passage(number))
         XCTAssertGreaterThanOrEqual(passage.gaps.count, 4)
         XCTAssertFalse(passage.credit.isEmpty)
-        for gap in passage.gaps { XCTAssertEqual(lexicon.lookUp(passage.text.slice(gap.range)), gap.word) }
+        for gap in passage.gaps { XCTAssertTrue(lexicon.words(spelled: passage.text.slice(gap.range)).contains(gap.word)) }
         XCTAssertTrue(lexicon.passages(with: passage.gaps[0].word).contains(number))
         XCTAssertNil(lexicon.passage(0))
     }

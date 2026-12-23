@@ -155,7 +155,7 @@ class Check:
             if re.search(r"[a-z]- (?!(?:and|or|nor|to|but|than|as|through)\b)[a-z]", text):
                 self.bad("no word is cut in two", (i, text))
         in_context = {r[0] for r in self.db.execute("SELECT word FROM example WHERE near IS NOT NULL")}
-        in_context |= {r[0] for r in self.db.execute("SELECT word FROM example WHERE sense IS NOT NULL AND word IN (SELECT word FROM sense GROUP BY word HAVING count(DISTINCT cluster) >= 3)")}
+        in_context |= {r[0] for r in self.db.execute("SELECT word FROM example WHERE sense IS NOT NULL AND form IS NOT 0 AND word IN (SELECT word FROM sense GROUP BY word HAVING count(DISTINCT cluster) >= 3)")}
         shows_use = {w for w, text in self.db.execute("SELECT word, text FROM example WHERE fit >= 10 AND form IS NOT 0") if len(text) <= 170 and len(re.findall(r"[^\W\d_]+(?:['’-][^\W\d_]+)*", text)) >= 6}
         for w, flags, misuse in self.db.execute("SELECT id, flags, misuse FROM word"):
             if bool(flags & 8) != (w in in_context or len(numbers(misuse)) >= 2 and w in shows_use):
