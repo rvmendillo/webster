@@ -13,7 +13,7 @@ A *lacuna* is a gap, a missing part. The app finds the gaps in your vocabulary a
 
 ## Words covered
 - FR1 **Core set**: single words of modern English from open dictionaries (Open English WordNet, ENABLE, 12Dicts). It is on by default and is the 100% the app counts to.
-- FR2 **More set**: words of other popular dictionaries that are not in Core but are really used (from Wiktionary). It can be turned on or off.
+- FR2 **More set**: words of other popular dictionaries that are not in Core but are really used (from the word list YAWL and from Wiktionary). It can be turned on or off.
 - FR3 **Old set**: words found only in Webster's Revised Unabridged Dictionary of 1913. It is off by default.
 - FR4 Each word has a page: meanings by part of speech, sentences, synonyms and opposites, family, word parts, pronunciation (system voice), the 1913 entry when there is one, and the sources it was found in.
 - FR5 With the user's own free API key, the word page shows the official Merriam-Webster Collegiate entry on request.

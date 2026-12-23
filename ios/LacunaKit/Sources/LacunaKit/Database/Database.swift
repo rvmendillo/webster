@@ -25,7 +25,6 @@ public enum Value: Equatable, Sendable, ExpressibleByStringLiteral, ExpressibleB
     public init(integerLiteral value: Int) { self = .int(value) }
     public init(nilLiteral: ()) { self = .null }
     public init(_ value: String?) { self = value.map(Value.text) ?? .null }
-    public init(_ value: Int?) { self = value.map(Value.int) ?? .null }
     public init(_ value: Double?) { self = value.map(Value.real) ?? .null }
 }
 

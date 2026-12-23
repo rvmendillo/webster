@@ -24,9 +24,9 @@ SwiftUI views over observable models from `LacunaKit`. A view shows what its mod
 | Screen | Model | Notes |
 |---|---|---|
 | Onboarding | `OnboardingModel` | three pages, minutes, Level test, gaps |
-| Today | `TodayModel` | funnel, plan, main button, streak |
+| Today | `Today`, made from `Overview` | funnel, plan, main button, streak |
 | Session | `SessionModel` | question, feedback, lesson, summary |
-| Tests | `TestsModel`, `TestModel`, `LevelTestModel`, `QuickSortModel` | groups, choice of words, result |
+| Tests | `Test` with `AppModel.lastResult`, `TestModel`, `LevelTestModel`, `QuickSortModel` | groups, choice of words, result |
 | Words | `WordsModel`, `WordModel` | search, A to Z, filters, page, Merriam-Webster |
 | Progress | `ProgressModel` | charts drawn with Swift Charts, with a spoken summary |
 | Settings | `SettingsModel` | sets, bar, reminder, key, backup, sources |
@@ -35,4 +35,4 @@ SwiftUI views over observable models from `LacunaKit`. A view shows what its mod
 
 **Layout.** `TabView` with the adaptable sidebar style on iPad. Content is limited to a readable width. In landscape, a question and its options stand side by side.
 
-**Launch options for UI tests** (debug builds only): made-up clock, a small word database, a fake Merriam-Webster server, prepared progress.
+**UI tests** use a build configuration of their own, `UITests`, with the real word database, a clock that can be set, prepared progress and made-up Merriam-Webster replies (`Platform/Rehearsal.swift`). The release has none of it.

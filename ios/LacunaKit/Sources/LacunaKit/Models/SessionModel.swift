@@ -66,24 +66,24 @@ public final class SessionModel {
         show()
     }
 
+    private func screen(for step: Session.Step, _ id: WordID, _ session: Session) -> Screen? {
+        if step.isLesson { return .lesson(app.page(id)) }
+        // the same step gives the same question after the app was closed
+        var random = SeededGenerator(seed: session.seed &+ UInt64(session.done) &* 7919)
+        return app.maker.make(anyOf: app.learner.kinds(for: id, silent: session.isSilent, &random), for: id, &random).map { question in
+            .question(QuestionModel(question, now: app.services.now) { [weak self] in self?.record($0, step: step) })
+        }
+    }
+
     private func show() {
         while let session = app.session, let step = session.current {
-            // the word is not in this version of the word database, or only its Dictation is left to check
-            guard let id = app.lexicon.number(of: step.word), !(session.isSilent && step.place == .check && app.learner.neededSkill(id) == .dictation) else {
+            // the word is not in this version of the word database, only its Dictation is left to check, or there is nothing to ask about it
+            guard let id = app.lexicon.number(of: step.word), !(session.isSilent && step.place == .check && app.learner.neededSkill(id) == .dictation),
+                  let next = screen(for: step, id, session) else {
                 app.change { $0.drop(step.word) }
                 continue
             }
-            if step.isLesson {
-                screen = .lesson(app.page(id))
-                return
-            }
-            // the same step gives the same question after the app was closed
-            var random = SeededGenerator(seed: session.seed &+ UInt64(session.done) &* 7919)
-            guard let question = app.maker.make(anyOf: app.learner.kinds(for: id, silent: session.isSilent, &random), for: id, &random) else {
-                app.change { $0.drop(step.word) }
-                continue
-            }
-            screen = .question(QuestionModel(question, now: app.services.now) { [weak self] in self?.record($0, step: step) })
+            screen = next
             return
         }
         finish()

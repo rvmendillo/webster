@@ -12,13 +12,14 @@ final class DatabaseTests: XCTestCase {
         let database = try make()
         XCTAssertEqual(try database.run("INSERT INTO t VALUES (?,?,?,?)", 7, .real(0.5), "it's; DROP TABLE t", .blob(Data([1, 0, 2]))), 1)
         try database.run("INSERT INTO t VALUES (?,?,?,?)", nil, Value(nil as Double?), Value(nil as String?), .null)
-        try database.run("INSERT INTO t VALUES (?,?,?,?)", Value(8), Value(1.5), Value("é"), .blob(Data()))
+        try database.run("INSERT INTO t VALUES (?,?,?,?)", 8, Value(1.5), Value("é"), .blob(Data()))
         let rows = try database.rows("SELECT * FROM t ORDER BY rowid") { row in
             "\(row.int(0)) \(row.real(1)) \(row.text(2)) \(row.blob(3).map { $0 }) \(row.isNull(0)) \(row.optionalInt(0) ?? -1) \(row.optionalReal(1) ?? -1) \(row.optionalText(2) ?? "-")"
         }
         XCTAssertEqual(rows, ["7 0.5 it's; DROP TABLE t [1, 0, 2] false 7 0.5 it's; DROP TABLE t", "0 0.0  [] true -1 -1.0 -", "8 1.5 é [] false 8 1.5 é"])
         XCTAssertEqual(try database.first("SELECT c FROM t WHERE a = ?", 8) { $0.text(0) }, "é")
         XCTAssertNil(try database.first("SELECT c FROM t WHERE a = ?", 9) { $0.text(0) })
+        XCTAssertNoThrow(try database.run("SELECT a FROM t"), "rows that nobody reads")
     }
 
     func testATransactionIsWholeOrNothing() throws {

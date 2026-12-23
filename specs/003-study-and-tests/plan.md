@@ -23,7 +23,7 @@ Pure Swift in `ios/LacunaKit`: a scheduler, rules for mastery worked out from th
 ### Study
 - `FSRS`: FSRS-6 with no learning steps (the session itself repeats a missed word). Interval in whole days, 1 to 36,500.
 - `Mastery`: from the answers of one word to its state: unseen, checking, known, learning, mastered; plus marks from the user (known, skipped) and the level model (assumed).
-- `Planner`: given minutes, due cards, gaps and speed, makes today's list. Reviews with the lowest chance of recall come first. At most 60% of the time goes to reviews while there are gaps, unless reviews are overdue.
+- `Planner`: given minutes, due cards, gaps and speed, makes today's list. Reviews with the lowest chance of recall come first. Reviews that do not fit wait for the next day.
 - `Session`: steps *check*, *lesson*, *retest*, *review*, *assumed check*. A missed word returns after at least three other questions. Its state is saved after each answer.
 - `Forecast`: goes through the days one by one: expected reviews from earlier words, then new words with the time left. Run with the low, middle and high values of what is uncertain.
 
@@ -44,7 +44,7 @@ Pure Swift in `ios/LacunaKit`: a scheduler, rules for mastery worked out from th
 | Right use | the word; three or four sentences | sentences of other words, with this word put in |
 | Passage | a paragraph with four to six gaps; a list of words | the other answers and two extra words |
 
-A definition that names its own word (one in five) is masked in Meaning and Reverse questions only when the other options do not give it away; otherwise another kind is chosen.
+A definition that names its own word (one in five) hides that word when it is asked. The wrong options then have a hidden word too, or are spelled with the same piece, so that it helps nobody. When too little is left, another kind is chosen, and in the end Recall with only the word itself hidden.
 
 **Marking typed answers**: upper and lower case, accents, spaces and hyphens do not matter. Every recorded spelling is right. One wrong, missing, extra or swapped letter in a word of five letters or more gives "almost": one more try, counted as *Hard* when it is then right.
 

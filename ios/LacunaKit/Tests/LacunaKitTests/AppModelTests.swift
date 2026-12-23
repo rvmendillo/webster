@@ -35,6 +35,21 @@ import XCTest
         XCTAssertEqual(app(one)?.learner.days.count, 1)
     }
 
+    func testAFileOfAnotherProgram() async throws {
+        let world = World(self), other = try Database(path: world.file.path, mode: .readWrite)
+        try other.execute("PRAGMA application_id = 5; PRAGMA user_version = 1; CREATE TABLE t (a)")
+        other.close()
+        let one = opening(world)
+        await one.open()
+        XCTAssertEqual(message(one), Opening.damaged)
+    }
+
+    func testThePhoneTellsTheTime() {
+        let services = Services(keys: FakeKeys(), speaker: FakeSpeaker(), reminders: FakeReminders(), folder: FakeFolder())
+        XCTAssertLessThan(abs(services.now().timeIntervalSinceNow), 5)
+        XCTAssertNotEqual(services.seed(), services.seed())
+    }
+
     func testStartingAgainDeletesNothing() async throws {
         let world = World(self)
         try Data(repeating: 65, count: 5000).write(to: world.file)
