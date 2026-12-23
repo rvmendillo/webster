@@ -4,9 +4,11 @@ public-domain works by the Common Pile project).
 One pass over the books keeps, for each wanted word, the most readable sentences that use it. A later step
 (sentences.py) compares them with the definitions and keeps those that show the meaning.
 """
+import collections
 import csv
 import gzip
 import heapq
+import itertools
 import json
 import re
 import zlib
@@ -59,6 +61,18 @@ def lines(path):
             yield from whole
     if rest:
         yield rest
+
+
+INSIDE = re.compile(rb"(?<=[a-z,;] )[A-Za-z][a-z]+")
+
+
+def letters(path, limit):
+    """How often each word starts with a small letter and with a capital inside sentences of the first books of a file: ({word: n}, {word: n})."""
+    small, capital = collections.Counter(), collections.Counter()
+    for raw in itertools.islice(lines(path), limit):
+        for word, n in collections.Counter(INSIDE.findall(raw)).items():
+            (small if word.islower() else capital)[word.lower().decode()] += n
+    return small, capital
 
 
 def readable(words, target_at, easy, sentence):

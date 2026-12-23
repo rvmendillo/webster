@@ -7,7 +7,8 @@ import collections
 import re
 import tarfile
 
-from .headwords import VARIANT_GLOSS
+from .headwords import POINTER, VARIANT_GLOSS
+from .text import FRAME, tokens
 
 OBSOLETE = {"obsolete", "archaic", "dated", "historical"}
 WEAK = OBSOLETE | {"rare", "uncommon", "dialectal", "nonstandard", "nonce-word", "slang", "Internet", "informal", "vulgar", "colloquial",
@@ -25,15 +26,35 @@ QUOTE = re.compile(r"^\W*1[4-9]\d\d\b,")  # a quotation that stands in the place
 END = re.compile(r"\b(?:etc|Mr|Mrs|Dr|St|Inc|Co|Jr|Sr|vs|cf|sp|spp|ca|al|No|Ltd|[A-Za-z])\.$")
 
 
+# "A rock of this kind" means something only below the definition before it
+BACK = re.compile(
+    r"\b(?:this|these|such(?: an?)?|said) (?:\w+ )?(?:kind|sort|type|class|nature|way|manner|style|fashion|method|process|technique|plant|tree|shrub|fruit|flower|grape|bean|"
+    r"animal|bird|fish|insect|breed|stone|rock|mineral|metal|cloth|fabric|material|compound|substance|dish|dance|music|game|sport|language|people|person|genus|species|"
+    r"family|colou?r|boat|vessel|weapon|instrument|word|sense)s?\b(?! (?:as|that)\b)", re.I)
+HAS_NAMED = re.compile(r"[;:,(]|\b(?:or|and) (?:an?|the|its|any)\b")  # what comes before can say what "this" is
+
+
+def points_back(gloss):
+    m = BACK.search(gloss)
+    return bool(m) and not HAS_NAMED.search(gloss[:m.start()]) and len(gloss[:m.start()].split()) <= 8
+
+
 def tidy(gloss):
     g = re.sub(r"\s+", " ", LINK.sub("", gloss)).strip().rstrip(";:, ")
+    g = re.sub(r"\b[Nn]egroid (?=people|peoples|tribes?|inhabitants)", "", g)
     g = re.sub(r"\s+([,.;:])", r"\1", g)
     g = g.replace("--", "—").replace(" — ", " – ").replace("—", "–")
     return g
 
 
 def says_something(gloss):
-    return len(re.findall(r"\w", gloss)) >= 2 and not QUOTE.match(gloss)
+    return len(re.findall(r"\w", gloss)) >= 2 and not QUOTE.match(gloss) and not points_back(gloss)
+
+
+def has_meaning(pool, spellings):
+    """Whether a dictionary has a definition that says something by itself, for a word in any of its spellings."""
+    return any(w in pool.oewn or any(not VARIANT_GLOSS.match(s["g"]) and says_something(tidy(s["g"])) for e in pool.wikt.get(w, ()) for s in e["s"])
+               or any(not POINTER.match(s["text"]) and says_something(tidy(s["text"])) for e in pool.old.get(w, ()) for s in e["senses"]) for w in spellings)
 
 
 def styled(gloss):
@@ -118,7 +139,7 @@ class Senses:
         if not out:
             for spelling in spelled:
                 for e in pool.old.get(spelling, []):
-                    for s in [x for x in e["senses"] if says_something(tidy(x["text"]))][:MAX_PER_POS]:
+                    for s in [x for x in e["senses"] if not POINTER.match(x["text"]) and says_something(tidy(x["text"]))][:MAX_PER_POS]:
                         tags = ["obsolete"] if "Obs" in s["labels"] else ["archaic"] if "Archaic" in s["labels"] else ["rare"] if "R" in s["labels"] else []
                         out.append({"pos": e["pos"] or "noun", "gloss": tidy(s["text"]), "src": "webster1913", "synset": None, "field": None,
                                     "tags": tags, "links": set(), "ants": set(), "syns": set(), "examples": s["quotes"],
@@ -183,6 +204,7 @@ class Senses:
                 a = vectors.of([s["gloss"] for s in senses])
                 b = vectors.of([g for _, g in self.hints[w]]) if any(s["src"] == "oewn" for s in senses) else None
                 near = a @ b.T if b is not None else None
+            circular = [self.circular(w, s["gloss"]) for s in senses]
             scores = []
             for i, s in enumerate(senses):
                 x = -0.04 * i
@@ -195,14 +217,37 @@ class Senses:
                 else:
                     x -= 0.5
                 if near is not None:
-                    x += max((float(near[i, j]) - 0.06 * j if self.hints[w][j][0] == s["pos"] else 0.0) for j in range(near.shape[1])) * (0.5 if tagged >= 5 else 1.0)
+                    # a definition of Wiktionary is of course like itself
+                    most = 1.0 if s["src"] == "oewn" else 0.55
+                    x += max((min(most, float(near[i, j])) - 0.06 * j if self.hints[w][j][0] == s["pos"] else 0.0) for j in range(near.shape[1])) * (0.5 if tagged >= 5 else 1.0)
+                if circular[i]:
+                    x -= 1.0
                 if set(s["tags"]) & OBSOLETE or s.get("weak"):
                     x -= 1.0
                 scores.append(x)
             best = max(range(len(senses)), key=lambda i: scores[i])
+            if near is not None and tagged < 5:
+                best = self.first_in_wiktionary(w, near, best, circular)
+                scores[best] = max(scores)
             kinds = sorted({s["pos"] for s in senses}, key=lambda p: -max(scores[i] for i, s in enumerate(senses) if s["pos"] == p))
             self.all[w] = [senses[i] for i in sorted(range(len(senses)), key=lambda i: (kinds.index(senses[i]["pos"]), i != best, -scores[i] if senses[i]["src"] == "oewn" and not tagged else i))]
             self.main[w] = 0
+
+    def circular(self, w, gloss):
+        """True for a meaning that only leads to another meaning of the same word: "to play a fanfare", "the quantity contained in a jug"."""
+        words = {t for t in tokens(gloss) if len(t) > 1}
+        own = {t for t in words if t == w.lower() or w in self.pool.inflected.get(t, ())}
+        return bool(own) and len(words - own - FRAME) < 2
+
+    def first_in_wiktionary(self, w, near, best, circular, sure=0.5):
+        """The meaning that says the same as the first of Wiktionary's living meanings that has a counterpart, when hardly any meaning was tagged."""
+        senses, hints = self.all[w], self.hints[w]
+        for j, (pos, _) in enumerate(hints[:3]):
+            fit = [i for i, s in enumerate(senses) if pos == hints[0][0] == s["pos"] and near[i, j] >= sure and not set(s["tags"]) & OBSOLETE and not circular[i]]
+            if fit:
+                first = max(fit, key=lambda i: near[i, j])
+                return first if senses[best]["count"] <= senses[first]["count"] + 1 else best
+        return best
 
     def group(self, vectors, same=0.38):
         """Numbers the meanings of a word so that near-identical ones share a number. A test never sets those against each other."""

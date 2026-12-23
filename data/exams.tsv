@@ -1,0 +1,18 @@
+# What exams and school systems expect, for the section "How this compares". One row each, separated by tabs:
+# country, exam, kind (words: how many words its syllabus names; level: the CEFR level it is officially linked to), value, note, source.
+# Every number was read at the source on 23 December 2026. An exam without an official number is not listed.
+China	Gaokao (senior high school)	words	3000	The national standard asks for 3,000 to 3,200 words.	https://ling.whu.edu.cn/ueditor/php/upload/file/20200114/1578966346101774.pdf
+China	College English Test, Band 6	words	5418	The entries of the official list for Bands 4 and 6.	https://cet.neea.edu.cn/res/Home/1704/55b02330ac17274664f06d9d3db8249d.pdf
+Hong Kong	End of senior secondary school	words	5000	What students are expected to know, as a guide.	https://www.edb.gov.hk/en/curriculum-development/kla/eng-edu/references-resources/Wordlists_preamble.html
+Japan	End of senior high school	words	5000	The course of study asks for 4,000 to 5,000 words.	https://www.mext.go.jp/content/20260121-mxt_kyoiku01-000046777_03.pdf
+South Korea	National curriculum	words	3000	The basic word list of the 2022 curriculum.	https://www.goe.go.kr/resource/old/BBSMSTR_000000030136/BBS_202307111028067791.pdf
+Taiwan	University entrance word list	words	6000	Six levels of about 1,000 entries each.	https://www.cogsh.tp.edu.tw/ischool/wr/file/9/7/c1262352db80028ee5ef4898e2ac8f94.pdf
+France	Baccalauréat, language A	level	B2	The level set for the end of secondary school.	https://www.education.gouv.fr/bo/21/Hebdo31/MENE2121384N.htm
+Germany	Abitur	level	B2	C1 is expected in reading and listening.	https://www.kmk.org/fileadmin/Dateien/veroeffentlichungen_beschluesse/2012/2012_10_18-Bildungsstandards-Fortgef-FS-Abi.pdf
+Japan	Eiken Grade 2	level	B1	The ministry's benchmark for high school graduates.	https://www.eiken.or.jp/eiken/en/grades/
+Japan	Eiken Grade Pre-1	level	B2	The ministry's benchmark for English teachers.	https://www.eiken.or.jp/eiken/en/grades/
+Japan	Eiken Grade 1	level	C1	Its highest grade.	https://www.eiken.or.jp/eiken/en/grades/
+United Kingdom, Australia	IELTS band 7	level	C1	Used by many universities.	https://ielts.org/organisations/ielts-for-organisations/compare-ielts/ielts-and-the-cefr
+United Kingdom, Australia	IELTS band 8.5	level	C2	Band 8 is borderline.	https://ielts.org/organisations/ielts-for-organisations/compare-ielts/ielts-and-the-cefr
+United States	TOEFL iBT score 5	level	C1	On the scale from 1 to 6, used since January 2026.	https://www.mx.ets.org/content/dam/ets-org/pdfs/toefl/score-scale-update-2026.pdf
+United States	TOEFL iBT score 6	level	C2	Its highest score.	https://www.mx.ets.org/content/dam/ets-org/pdfs/toefl/score-scale-update-2026.pdf

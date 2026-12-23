@@ -10,6 +10,8 @@ public final class Opening {
         case failed(String)
     }
 
+    static let damaged = "Your progress file is damaged. You can restore a backup, or start again."
+
     public private(set) var state = State.opening
     private let words: String, progress: URL, services: Services, calendar: Calendar
 
@@ -29,7 +31,9 @@ public final class Opening {
             }.value
             state = .ready(try AppModel(bank: bank, store: store, learner: learner, services: services))
         } catch BackupError.damaged, BackupError.notOurs {
-            state = .failed("Your progress file is damaged. You can restore a backup, or start again.")
+            state = .failed(Self.damaged)
+        } catch let error as DatabaseError where error.isDamaged {
+            state = .failed(Self.damaged)
         } catch BackupError.tooNew {
             state = .failed("Your progress was saved by a newer version of Lacuna. Update the app to open it.")
         } catch {
@@ -58,6 +62,9 @@ public final class Opening {
 
 /// What the Today screen shows. It is worked out away from the main thread.
 public struct Overview: Equatable, Sendable {
+    /// When it was worked out, and from which edition of the learner.
+    public let date: Date
+    public let edition: Int
     public let known: Estimate
     public let funnel: Funnel
     public let plan: Plan
@@ -71,7 +78,7 @@ public struct Overview: Equatable, Sendable {
 extension Learner {
     public func overview(_ now: Date) -> Overview {
         let today = calendar.startOfDay(for: now)
-        return Overview(known: known(now), funnel: funnel(), plan: plan(now, seed: UInt64(max(0, today.timeIntervalSince1970))), forecast: forecast(now),
+        return Overview(date: now, edition: edition, known: known(now), funnel: funnel(), plan: plan(now, seed: UInt64(max(0, today.timeIntervalSince1970))), forecast: forecast(now),
                         isForecastEarly: isForecastEarly, streak: streak(now), answersToday: days[today] ?? 0)
     }
 }
@@ -130,8 +137,9 @@ public final class AppModel {
         }
     }
 
-    /// Keeps an answer.
-    func add(_ answer: Answer) { save(learner.add(answer)) }
+    /// Keeps an answer, or several at once.
+    func add(_ answer: Answer) { add([answer]) }
+    func add(_ answers: [Answer]) { save(learner.add(answers)) }
 
     func teach(_ id: WordID) { save(learner.teach(id, at: now)) }
 
@@ -169,10 +177,14 @@ public final class AppModel {
 
     // MARK: the session
 
-    /// Starts today's session.
+    /// Starts today's session: what the Today screen promised, unless something changed since.
     public func startSession(minutes: Int? = nil) {
         let seed = services.seed()
-        begin(learner.plan(now, minutes: minutes, seed: seed), seed: seed)
+        if minutes == nil, let overview, overview.edition == learner.edition, learner.calendar.isDate(overview.date, inSameDayAs: now) {
+            begin(overview.plan, seed: seed)
+        } else {
+            begin(learner.plan(now, minutes: minutes, seed: seed), seed: seed)
+        }
     }
 
     /// Starts a session of these words, such as those missed in a test.

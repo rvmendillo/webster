@@ -60,10 +60,17 @@ public final class SessionModel {
         show()
     }
 
+    /// "I can't listen now": no more Dictation until the next session.
+    public func cannotListen() {
+        app.change { $0.beSilent() }
+        show()
+    }
+
     private func show() {
         while let session = app.session, let step = session.current {
-            guard let id = app.lexicon.number(of: step.word) else {
-                app.change { $0.drop(step.word) } // the word is not in this version of the word database
+            // the word is not in this version of the word database, or only its Dictation is left to check
+            guard let id = app.lexicon.number(of: step.word), !(session.isSilent && step.place == .check && app.learner.neededSkill(id) == .dictation) else {
+                app.change { $0.drop(step.word) }
                 continue
             }
             if step.isLesson {
@@ -72,7 +79,7 @@ public final class SessionModel {
             }
             // the same step gives the same question after the app was closed
             var random = SeededGenerator(seed: session.seed &+ UInt64(session.done) &* 7919)
-            guard let question = app.maker.make(anyOf: app.learner.kinds(for: id, &random), for: id, &random) else {
+            guard let question = app.maker.make(anyOf: app.learner.kinds(for: id, silent: session.isSilent, &random), for: id, &random) else {
                 app.change { $0.drop(step.word) }
                 continue
             }

@@ -1,28 +1,46 @@
 import Foundation
 
-/// The Level test: up to 60 quick questions.
+/// The Level test.
 ///
-/// Most ask "Do you know this word?". Some words are made up, to see how often "I know it" is said too easily. After some
-/// of the claims the meaning is asked. Each word is about as hard as the level is likely to be, where an answer says the most.
+/// First come pages of words, on which the user taps those they know. Some words are made up, to see how easily "I know it" is said. The
+/// words of a page are as hard as the level is likely to be, where an answer says the most. The Short test ends there. The Full test goes on
+/// to ask what some of the tapped words mean, the hardest first, because there "I know it" is least sure.
 public struct LevelTest: Sendable {
-    public enum Item: Equatable, Sendable {
-        case word(WordID)
-        case madeUp(String)
-        /// Asks for the meaning of the word that was just claimed.
+    public enum Length: String, CaseIterable, Identifiable, Sendable {
+        case short, full
+
+        public var id: String { rawValue }
+        public var title: String { self == .short ? "Short" : "Full" }
+        public var summary: String {
+            self == .short ? "Tap the words you know. About 2 minutes." : "The same, then \(LevelTest.checks) questions about meaning. About 5 minutes, and a little more exact."
+        }
+    }
+
+    public struct Entry: Equatable, Sendable {
+        public let text: String
+        /// Nil for a made-up word.
+        public let word: WordID?
+    }
+
+    public enum Step: Equatable, Sendable {
+        case page([Entry])
+        /// Asks for the meaning of a word that was tapped.
         case check(WordID)
     }
 
-    public static let longest = 60, shortest = 36
-    static let fewestMadeUp = 6, mostMadeUp = 12, fewestChecks = 4, mostChecks = 12
-    /// The test ends early when the range is this narrow (half its width, as a share of the dictionary).
-    static let narrow = 0.032
+    public static let size = 12, madeUp = 2, pages = 8, checks = 20
     /// A right answer by luck: one in four, but most people who do not know choose "I don't know".
-    public static let luck = 0.3
+    static let luck = 0.3
 
     public private(set) var model: LevelModel
-    public private(set) var item: Item?
-    public private(set) var asked = 0
-    public private(set) var madeUpClaimed = 0, madeUpAsked = 0, checksPassed = 0, checksAsked = 0
+    /// What is on the screen. Nil when the test is over.
+    public private(set) var step: Step?
+    public private(set) var pagesDone = 0, checksDone = 0, checksPassed = 0
+    public private(set) var madeUpClaimed = 0, madeUpAsked = 0
+    /// Words whose meaning is still to be asked.
+    public private(set) var waiting: [WordID] = []
+    private var claimed: [WordID] = []
+    private let length: Length
     private let picker: WordPicker
     private let canCheck: @Sendable (WordID) -> Bool
     private var madeUpWords: [String]
@@ -30,61 +48,61 @@ public struct LevelTest: Sendable {
     private var random: SeededGenerator
 
     /// `excluding`: words that were taught or asked before. `canCheck`: whether a question about the meaning can be made.
-    public init(model: LevelModel, picker: WordPicker, excluding: Set<WordID> = [], canCheck: @escaping @Sendable (WordID) -> Bool, seed: UInt64) {
-        self.model = model
-        self.picker = picker
-        self.canCheck = canCheck
-        seen = excluding
+    public init(model: LevelModel, picker: WordPicker, length: Length, excluding: Set<WordID> = [], canCheck: @escaping @Sendable (WordID) -> Bool, seed: UInt64) {
+        (self.model, self.picker, self.length, self.canCheck, seen) = (model, picker, length, canCheck, excluding)
         random = SeededGenerator(seed: seed)
         madeUpWords = picker.lexicon.madeUpWords().shuffled(using: &random)
-        item = nextItem()
+        step = nextPage()
     }
 
-    public var isOver: Bool { item == nil }
-
-    /// Answers the current item: "I know it", or a right answer to a check. Returns what it says about the level.
-    @discardableResult
-    public mutating func answer(_ yes: Bool) -> Evidence? {
-        guard let item else { return nil }
-        asked += 1
-        let evidence: Evidence
-        var claimed: WordID?
-        switch item {
-        case .word(let id):
-            evidence = .claim(difficulty: picker.lexicon.difficulty(id), field: picker.lexicon.field(id), known: yes)
-            claimed = yes ? id : nil
-        case .madeUp:
-            evidence = .madeUp(claimed: yes)
-            madeUpAsked += 1
-            madeUpClaimed += yes ? 1 : 0
-        case .check(let id):
-            evidence = .question(difficulty: picker.lexicon.difficulty(id), field: picker.lexicon.field(id), right: yes, luck: Self.luck, claimed: true)
-            checksAsked += 1
-            checksPassed += yes ? 1 : 0
+    /// Answers a page. `known`: the places of the words that were tapped.
+    public mutating func answer(known: Set<Int>) {
+        guard case .page(let entries) = step else { return }
+        for (place, entry) in entries.enumerated() {
+            let isKnown = known.contains(place)
+            if let id = entry.word {
+                model.add(.claim(difficulty: picker.lexicon.difficulty(id), field: picker.lexicon.field(id), known: isKnown))
+                if isKnown { claimed.append(id) }
+            } else {
+                model.add(.madeUp(claimed: isKnown))
+                madeUpAsked += 1
+                madeUpClaimed += isKnown ? 1 : 0
+            }
         }
-        model.add(evidence)
-        self.item = nextItem(after: claimed)
-        return evidence
+        pagesDone += 1
+        step = nextPage()
+        if step == nil, length == .full { askMeanings() }
     }
 
-    private mutating func nextItem(after claimed: WordID? = nil) -> Item? {
-        guard asked < Self.longest else { return nil }
-        let left = Self.longest - asked
-        if let claimed, checksAsked < Self.mostChecks, canCheck(claimed) {
-            // checks are spread over the test, and more are made when made-up words were claimed
-            let wanted = min(1, 0.22 + 0.5 * Double(madeUpClaimed) / Double(max(1, madeUpAsked)))
-            if Double.random(in: 0..<1, using: &random) < wanted || left <= Self.fewestChecks - checksAsked { return .check(claimed) }
+    /// Goes on with questions about meaning. After a Short test, this makes it a Full one.
+    public mutating func askMeanings() {
+        guard step == nil, checksDone == 0 else { return }
+        waiting = Array(claimed.sorted { (picker.lexicon.difficulty($0), $0) > (picker.lexicon.difficulty($1), $1) }.lazy.filter(canCheck).prefix(Self.checks))
+        step = waiting.first.map(Step.check)
+    }
+
+    /// Answers a question about meaning.
+    public mutating func answer(right: Bool) {
+        guard case .check(let id) = step else { return }
+        model.add(.question(difficulty: picker.lexicon.difficulty(id), field: picker.lexicon.field(id), right: right, luck: Self.luck, claimed: true))
+        checksDone += 1
+        checksPassed += right ? 1 : 0
+        waiting.removeFirst()
+        step = waiting.first.map(Step.check)
+    }
+
+    private mutating func nextPage() -> Step? {
+        guard pagesDone < Self.pages else { return nil }
+        var entries: [Entry] = []
+        for _ in 0..<Self.size - Self.madeUp {
+            let seen = seen
+            guard let id = picker.word(near: model.likelyAbility(&random), &random, where: { !seen.contains($0) }) else { break }
+            self.seen.insert(id)
+            entries.append(Entry(text: picker.lexicon.text(id), word: id))
         }
-        let enough = madeUpAsked >= Self.fewestMadeUp && checksAsked >= min(Self.fewestChecks, asked / 10)
-        if asked >= Self.shortest, enough, model.level().margin <= Self.narrow { return nil }
-        let dueMadeUp = Double(asked) / Double(Self.shortest) * Double(Self.fewestMadeUp) > Double(madeUpAsked) + 0.5
-        let doubt = madeUpClaimed > 0 && madeUpAsked < Self.mostMadeUp && Double.random(in: 0..<1, using: &random) < 0.12
-        if asked >= 3, dueMadeUp && Double.random(in: 0..<1, using: &random) < 0.5 || doubt, let word = madeUpWords.popLast() { return .madeUp(word) }
-        let target = model.likelyAbility(&random)
-        let seen = seen
-        guard let id = picker.word(near: target, &random, where: { !seen.contains($0) }) else { return nil }
-        self.seen.insert(id)
-        return .word(id)
+        guard !entries.isEmpty else { return nil }
+        entries += (0..<Self.madeUp).compactMap { _ in madeUpWords.popLast().map { Entry(text: $0, word: nil) } }
+        return .page(entries.shuffled(using: &random))
     }
 }
 

@@ -12,6 +12,7 @@ Steps are kept in data/.cache, downloads in data/.downloads. Neither is in git. 
 """
 import argparse
 import collections
+import concurrent.futures
 import gc
 import hashlib
 import json
@@ -29,12 +30,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "2")
 
-from lexicon import (books, difficulty, embed, families, fields, flags, gaps, headwords, inflect, lists, oewn, options, passages, pseudowords,  # noqa: E402
-                     roots, sentences, senses, webster1913, wiktionary, writer)
+from lexicon import (books, difficulty, embed, families, fields, flags, frequency, gaps, graded, headwords, inflect, lists, oewn, options,  # noqa: E402
+                     passages, pseudowords, roots, sentences, senses, webster1913, wiktionary, writer)
 
 VERSION = "2026.12"
 BOOK_FILES = 15
-STEPS = ["extract", "pool", "words", "harvest", "senses", "families", "levels", "options", "near", "sentences", "context", "passages"]
+STEPS = ["extract", "letters", "pool", "words", "harvest", "senses", "families", "levels", "options", "near", "sentences", "context", "passages"]
 
 
 def fetch(source, folder):
@@ -125,6 +126,20 @@ class Build:
             wiktionary.extract(self.path("wiktionary"), target)
         return target
 
+    def letters(self):
+        """{word: (uses with a small first letter, uses with a capital)} in part of the books, to tell "york" from York. The total is under ""."""
+        with concurrent.futures.ProcessPoolExecutor(embed.WORKERS) as workers:
+            parts = list(workers.map(books.letters, fetch_books(self.downloads), [250] * BOOK_FILES))
+        small, capital = (sum((p[i] for p in parts), collections.Counter()) for i in (0, 1))
+        out = {w: (small[w], capital[w]) for w in small.keys() | capital.keys() if small[w] + capital[w] >= 5}
+        return out | {"": (small.total(), capital.total())}
+
+    def frequency(self):
+        """How often each word itself is used, without names and other words that share its spelling."""
+        counts = senses.sense_counts(self.path("wordnet3"))
+        tagged = {w: sum(counts.get(s["id"], 0) for e in es for s in e["senses"]) for w, es in self.step("pool").oewn.items()}
+        return frequency.Frequency(self.step("pool"), self.step("letters"), tagged)
+
     def pool(self):
         entries, synsets = oewn.parse(self.path("oewn"))
         out = headwords.Pool(entries, synsets, lists.enable(self.path("enable")), lists.twelve_dicts(self.path("12dicts")), lists.enable(self.path("yawl")),
@@ -137,7 +152,12 @@ class Build:
         pool = self.step("pool")
         chosen, _ = headwords.candidates(pool)
         variants = headwords.fold_variants(pool, chosen)
-        heads = {w: t for w, t in chosen.items() if w not in variants}
+        spelled = collections.defaultdict(list)
+        for w in chosen:
+            spelled[variants.get(w, w)].append(w)
+        empty = {w for w, all_spellings in spelled.items() if not senses.has_meaning(pool, all_spellings)}
+        variants = {v: h for v, h in variants.items() if h not in empty}
+        heads = {w: t for w, t in chosen.items() if w in spelled and w not in empty}
         # a spelling of a common set gives its headword the same set
         for v, h in variants.items():
             heads[h] = min(heads[h], chosen[v])
@@ -208,15 +228,22 @@ class Build:
             every_form[w].add(w)
         for f, h in forms.items():
             every_form[h].add(f)
-        model = difficulty.Difficulty(pool, s, head_of, every_form)
+        frequent = self.frequency()
+        model = difficulty.Difficulty(pool, s, head_of, every_form, frequent)
         with open(os.path.join(HERE, "difficulty.json")) as f:
             weights = json.load(f)
         words = sorted(heads)
-        hard = dict(zip(words, map(float, model.predict(words, weights))))
+        hard, zipf = model.predict(words, weights), np.array([model.zipf(w) for w in words])
+        evidence = np.array([frequent.evidence(w) for w in words])
+        zipf = np.where(zipf > 0.1, np.clip(zipf, 0.11, np.maximum(0.11, difficulty.usual_frequency(hard, zipf, evidence >= 2) + 0.2)), 0)
+        useful = difficulty.usefulness(hard, zipf, evidence, np.array([heads[w] for w in words]))
+        table = lambda values: dict(zip(words, map(float, values)))
         subject = fields.Fields(pool, s, self.vectors())
+        # "graver" is a tool, but in a book it is nearly always "more grave"
+        borrowed = {w for w in heads if headwords.base_of(pool, w) and frequent.word(w) < frequent.spelling(w) - 0.3}
         bad = {w for w in heads if flags.offensive(w, s.all[w], [e for x in spellings[w] for e in pool.wikt.get(x, [])])}
-        return {"difficulty": hard, "zipf": {w: model.zipf(w) for w in words}, "field": subject.assign(words),
-                "field_given": {w for w in words if subject.given(w) is not None}, "offensive": bad,
+        return {"difficulty": table(hard), "zipf": table(zipf), "useful": table(useful), "field": subject.assign(words),
+                "field_given": {w for w in words if subject.given(w) is not None}, "offensive": bad, "borrowed": borrowed,
                 "forms": inflect.table(pool, s, spellings)}
 
     def sentences(self):
@@ -224,7 +251,8 @@ class Build:
         pool, (heads, _, forms, spellings), s, levels = self.step("pool"), self.step("words"), self.meanings(), self.step("levels")
         (head_of, _), (tested, _) = self.step("families"), self.step("options")
         harsh = levels["offensive"] | {f for f, h in forms.items() if h in levels["offensive"]}
-        finder = sentences.Sentences(pool, s, forms, spellings, self.spelt())
+        known = self.spelt()
+        finder = sentences.Sentences(pool, s, forms, spellings, known)
         attached = {w: [x for x in finder.attached(w) if flags.decent(x[1], harsh, x[1][x[2]:x[2] + x[3]].lower())] for w in heads}
         extra = {w: [x for x in finder.from_wiktionary(w) if flags.decent(x[2], harsh, x[2][x[3]:x[3] + x[4]].lower())] for w in heads}
         wanted = {}
@@ -235,7 +263,10 @@ class Build:
         raw, paragraphs = sentences.from_books(self.step("harvest"), wanted, 24, {b for b, x in books.catalog(catalog).items() if "dictionary" in x[0].lower()})
         name = book_names(catalog)
         for w, xs in raw.items():
-            raw[w] = [x for x in xs if flags.decent(x[2], harsh, x[2][x[3]:x[3] + x[4]].lower()) and sentences.good(x[2]) and sentences.stands_alone(*x[2:5], w)]
+            if w in levels["borrowed"]:
+                xs = [x for x in xs if x[2][x[3]:x[3] + x[4]].lower() != w]
+            raw[w] = [x for x in xs if flags.decent(x[2], harsh, x[2][x[3]:x[3] + x[4]].lower()) and sentences.good(x[2]) and sentences.stands_alone(*x[2:5], w)
+                      and sentences.readable(x[2], known)]
         texts = {sentences.gap(x[1], x[2], x[3]) for xs in attached.values() for x in xs}
         texts |= {sentences.gap(x[2], x[3], x[4]) for xs in extra.values() for x in xs} | {x[0] for xs in extra.values() for x in xs}
         texts |= {sentences.gap(x[2], x[3], x[4]) for xs in raw.values() for x in xs}
@@ -297,10 +328,22 @@ class Build:
     def passages(self):
         (heads, _, forms, _), (head_of, _), levels, (_, raw) = self.step("words"), self.step("families"), self.step("levels"), self.step("sentences")
         harsh = levels["offensive"] | {f for f, h in forms.items() if h in levels["offensive"]}
-        found = passages.candidates(raw, heads, head_of, levels["difficulty"], levels["forms"], harsh, gaps.form_of_gap, book_names(self.path("gutenberg-catalog")), self.doubtful)
+        found = passages.candidates(raw, heads.keys() - levels["borrowed"], head_of, levels["difficulty"], levels["forms"], harsh, gaps.form_of_gap, book_names(self.path("gutenberg-catalog")), self.doubtful)
         chosen, used = passages.choose(found, head_of, 4000)
         print("passages:", len(found), "found,", len(chosen), "chosen, covering", len(used), "word families", flush=True)
         return chosen
+
+    def exams(self, heads, hard):
+        """What exams expect, and how many Core words native speakers know: [(country, name, kind, value, lowest 5%, highest 5%, note, source)]."""
+        with open(os.path.join(HERE, "difficulty.json")) as f:
+            natives = json.load(f)["natives"]
+        core = [hard[w] for w, tier in heads.items() if tier == headwords.CORE]
+        rows = [(*row[:4], None, None, *row[4:]) for row in graded.read_exams(os.path.join(HERE, "exams.tsv"))]
+        for age, abilities in natives.items():
+            low, middle, high = (round(difficulty.known(a, core) * len(core)) for a in abilities)
+            rows.append(("United States", f"{age}-year-olds", graded.KINDS.index("natives"), middle, low, high, "Native speakers who took part in a study in 2016.",
+                         "https://www.frontiersin.org/articles/10.3389/fpsyg.2016.01116/full"))
+        return rows
 
     def write(self, target):
         pool, (heads, variants, forms, spellings), s, (head_of, _), levels = (self.step(x) for x in ("pool", "words", "senses", "families", "levels"))
@@ -312,10 +355,11 @@ class Build:
                 members = {m for m in (o.lemmas[x["synset"]] if x["synset"] else ()) if m in heads}
                 x["syn_words"] = members | {t for t in (variants.get(y, y) for y in x["syns"]) if t in heads}
                 x["ant_words"] = {t for t in (variants.get(y, y) for y in x["ants"]) if t in heads}
+        levels_of = graded.read_levels([self.path("cefrj"), self.path("octanove")], heads, self.words_of_forms())
         rows = roots.read(os.path.join(HERE, "roots.tsv"))
         made_up = pseudowords.read(os.path.join(HERE, "pseudowords.txt"))
         meta = writer.write(target, {
-            "heads": heads, "head_of": head_of, "zipf": levels["zipf"], "difficulty": levels["difficulty"], "field": levels["field"],
+            "heads": heads, "head_of": head_of, "zipf": levels["zipf"], "useful": levels["useful"], "difficulty": levels["difficulty"], "field": levels["field"],
             "field_given": levels["field_given"], "field_names": fields.FIELDS, "offensive": levels["offensive"], "sources": self.sources,
             "senses": s.all, "test": {w: o.sense[w] for w in heads}, "near": near, "against": against, "misuse": misuse,
             "examples": {w: [(*x, *context[(w, k)]) for k, x in enumerate(found[w])] for w in heads},
@@ -323,6 +367,7 @@ class Build:
             "ipa": {w: x for w in heads if (x := pronunciation(pool, spellings[w]))}, "origin": {w: x for w in heads if (x := origin(pool, w, spellings[w], head_of))},
             "old_entries": {w: x for w in heads if (x := writer.old_entry([e for y in spellings[w] for e in pool.old.get(y, []) if e["heads"][0] in spellings[w]]))},
             "roots": rows, "word_roots": roots.link(rows, heads, variants, head_of), "passages": self.step("passages"), "pseudowords": made_up,
+            "cefr": levels_of, "exams": self.exams(heads, levels["difficulty"]),
         }, VERSION)
         known = {w.lower() for w in pool.spelt} | pool.enable | pool.yawl | {w.lower() for w in pool.zipf} | {w.lower() for w in pool.old} | set(pool.oewn)
         common = {w for w, z in pool.zipf.items() if z >= 1.5} | pool.enable
@@ -390,7 +435,9 @@ def main():
     target = os.path.join(HERE, "lexicon.sqlite")
     print(json.dumps(b.write(target), indent=1))
     if not a.no_xz:
-        with open(target, "rb") as f, lzma.open(target + ".xz", "wb", preset=9 | lzma.PRESET_EXTREME) as g:
+        # a window as large as the file finds what far parts have in common
+        shape = [{"id": lzma.FILTER_LZMA2, "preset": 9 | lzma.PRESET_EXTREME, "dict_size": 128 << 20}]
+        with open(target, "rb") as f, lzma.open(target + ".xz", "wb", filters=shape) as g:
             while piece := f.read(1 << 22):
                 g.write(piece)
         print("compressed:", os.path.getsize(target + ".xz") // 1_000_000, "MB")

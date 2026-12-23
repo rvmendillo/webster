@@ -120,15 +120,10 @@ private final class Box<T>: @unchecked Sendable {
         Services(now: { self.now }, seed: { self.seed += 1; return self.seed }, keys: keys, speaker: speaker, reminders: reminders, folder: folder, merriamWebster: merriamWebster)
     }
 
-    /// Opens the app, as after a start.
-    func open(file line: StaticString = #filePath, line number: UInt = #line) async throws -> AppModel {
-        let opening = Opening(words: Words.path, progress: file, services: services, calendar: utc)
-        await opening.open()
-        guard case .ready(let app) = opening.state else {
-            XCTFail("\(opening.state)", file: line, line: number)
-            throw URLError(.cannotOpenFile)
-        }
-        return app
+    /// Opens the app, as after a start. The word database is read only once for all tests; OpeningTests read it as the app does.
+    func open() throws -> AppModel {
+        let store = try ProgressStore(url: file)
+        return try AppModel(bank: Words.bank, store: store, learner: Learner(lexicon: Words.lexicon, bank: Words.bank, calendar: utc, saved: try store.progress()), services: services)
     }
 
     /// Lets time pass.

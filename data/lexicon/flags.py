@@ -1,4 +1,6 @@
 """Finds offensive words, so that the app can keep them out of tests, and old sentences that use them."""
+import re
+
 from .books import WORD
 
 HARSH = {"slur", "offensive", "vulgar"}
@@ -7,13 +9,16 @@ OLD_CONTEMPT = set("""negro negroes negress squaw squaws savage savages coolie c
 heathen heathens slave slaves half-breed half-breeds redskin redskins cripple cripples idiot idiots imbecile imbeciles lunatic lunatics whore whores harlot
 harlots prostitute rape raped rapes suicide hanged lynch lynched nigger niggers chinaman chinamen jap japs oriental orientals papist papists""".split())
 
+# Definitions of another age: "a name for a negro".
+OLD_VIEW = re.compile(r"\b(?:negro(?:es)?|negress|squaws?|half-breeds?|darky|redskins?|savages|mulatto(?:es|s)?|yellow race)\b", re.I)
+
 # Words with an innocent first meaning that most people know for the other one.
 ALWAYS = set("fuck faggot chink bitch cock ass retard dyke cum kraut wank dildo bugger spic gook wog dago slut coon tranny twat paki".split())
 
 
 def offensive(w, senses, entries):
-    """True when the meaning a test would use is vulgar or a slur, or when that is what the word mostly means."""
-    if senses and set(senses[0]["tags"]) & HARSH:
+    """True when the meaning a test would use is vulgar, a slur or explained with one, or when that is what the word mostly means."""
+    if senses and (set(senses[0]["tags"]) & HARSH or OLD_VIEW.search(senses[0]["gloss"])):
         return True
     for e in entries:
         live = [s for s in e["s"] if not {"obsolete", "archaic"} & set(s["t"])]

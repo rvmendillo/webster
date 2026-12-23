@@ -82,7 +82,7 @@ public enum Test: String, CaseIterable, Identifiable, Sendable {
 
     public var length: String {
         switch self {
-        case .level: "About 5 minutes"
+        case .level: "2 or 5 minutes"
         case .quickSort: "2 minutes"
         case .audit: "50 questions"
         case .field: "20 questions"
@@ -94,7 +94,7 @@ public enum Test: String, CaseIterable, Identifiable, Sendable {
     /// How many questions the user can choose from. One number means that there is no choice.
     public var lengths: [Int] {
         switch self {
-        case .level: [LevelTest.longest]
+        case .level: [LevelTest.pages * LevelTest.size]
         case .quickSort: [50]
         case .audit: [Audit.length]
         case .field: [FieldTest.length]

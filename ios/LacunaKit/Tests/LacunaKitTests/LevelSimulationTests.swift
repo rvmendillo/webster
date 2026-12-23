@@ -33,7 +33,7 @@ final class LevelSimulationTests: XCTestCase {
         let careless = n % 4 == 0
         let claims = careless ? Double.random(in: 0.12...0.4, using: &random) : Double.random(in: 0...0.08, using: &random)
         let loose = n % 7 == 0
-        return Person(ability: Double.random(in: -4.5...4.0, using: &random), slope: exp(0.22 * gaussian(&random)) * (loose ? 0.75 : 1), offsets: offsets,
+        return Person(ability: Double.random(in: -7.0...4.0, using: &random), slope: exp(0.22 * gaussian(&random)) * (loose ? 0.75 : 1), offsets: offsets,
                       claims: claims, madeUp: claims * Double.random(in: 0.6...1.1, using: &random), isLoose: loose)
     }
 
@@ -47,25 +47,25 @@ final class LevelSimulationTests: XCTestCase {
         return WordPicker(Words.lexicon, offensive: true).sample(3000, &random)
     }()
 
-    static func take(_ n: Int) -> Outcome {
+    static func take(_ n: Int, _ length: LevelTest.Length) -> Outcome {
         var random = SeededGenerator(seed: UInt64(n) &* 7919 &+ 13)
         let person = person(n, &random), lexicon = Words.lexicon
         func chance(_ id: WordID) -> Double { person.chance(lexicon.difficulty(id), lexicon.field(id), noise: noise[id]) }
-        var test = LevelTest(model: LevelModel(bank: Words.bank), picker: Words.picker, canCheck: { lexicon.giveaway($0) == .none }, seed: UInt64(n))
-        var knows: [WordID: Bool] = [:]
-        while let item = test.item {
-            switch item {
-            case .word(let id):
-                let known = Double.random(in: 0..<1, using: &random) < chance(id)
-                knows[id] = known
-                test.answer(Double.random(in: 0..<1, using: &random) < (known ? 0.97 : person.claims))
-            case .madeUp:
-                test.answer(Double.random(in: 0..<1, using: &random) < person.madeUp)
-            case .check(let id):
-                test.answer(Double.random(in: 0..<1, using: &random) < (knows[id] == true ? 0.96 : 0.35))
+        func happens(_ chance: Double) -> Bool { Double.random(in: 0..<1, using: &random) < chance }
+        var test = LevelTest(model: LevelModel(bank: Words.bank), picker: Words.picker, length: length, canCheck: { _ in true }, seed: UInt64(n)), knows: [WordID: Bool] = [:]
+        while let step = test.step {
+            switch step {
+            case .page(let entries):
+                test.answer(known: Set(entries.indices.filter { i in
+                    guard let id = entries[i].word else { return happens(person.madeUp) }
+                    let known = happens(chance(id))
+                    knows[id] = known
+                    return happens(known ? 0.97 : person.claims)
+                }))
+            case .check(let id): test.answer(right: happens(knows[id] == true ? 0.96 : 0.35))
             }
         }
-        let level = test.model.level()
+        let level = test.model.level(), asked = test.pagesDone * LevelTest.size + test.checksDone
         var truth = 0.0, assumed = 0.0, wrong = 0.0
         for id in sample {
             let p = chance(id)
@@ -76,19 +76,24 @@ final class LevelSimulationTests: XCTestCase {
             }
         }
         return Outcome(truth: truth / Double(sample.count), known: level.known / Double(level.total), low: level.low / Double(level.total), high: level.high / Double(level.total),
-                       asked: test.asked, assumed: assumed, assumedWrong: wrong, careless: person.claims > 0.1)
+                       asked: asked, assumed: assumed, assumedWrong: wrong, careless: person.claims > 0.1)
     }
 
-    func testThousandLearners() {
+    func testAThousandLearnersTakeTheShortTest() { check(.short) }
+
+    /// The Full test keeps the same promises, and is more exact for those who tap too freely.
+    func testAThousandLearnersTakeTheFullTest() { check(.full) }
+
+    private func check(_ length: LevelTest.Length) {
         _ = (Self.noise, Self.sample, Words.picker, Words.bank)
-        let outcomes = inParallel(1000) { Self.take($0) }
+        let outcomes = inParallel(1000) { Self.take($0, length) }
         func median(_ xs: [Double]) -> Double { xs.sorted()[xs.count / 2] }
         let errors = outcomes.map { abs($0.known - $0.truth) }
         let inside = Double(outcomes.count { $0.low <= $0.truth && $0.truth <= $0.high }) / Double(outcomes.count)
         let wrong = outcomes.reduce(0) { $0 + $1.assumedWrong } / outcomes.reduce(0) { $0 + $1.assumed }
         let careless = outcomes.filter(\.careless)
         let bias = outcomes.reduce(0) { $0 + $1.known - $1.truth } / Double(outcomes.count)
-        print(String(format: "SIMULATION median error %.4f, 90th percentile %.4f, bias %+.4f, over-claimers %.4f, range holds truth %.3f, half range %.4f, questions %.1f, assumed wrong %.4f, share assumed %.3f",
+        print("SIMULATION", length.rawValue, String(format: "median error %.4f, 90th percentile %.4f, bias %+.4f, over-claimers %.4f, range holds truth %.3f, half range %.4f, questions %.1f, assumed wrong %.4f, share assumed %.3f",
                      median(errors), errors.sorted()[900], bias, median(careless.map { abs($0.known - $0.truth) }), inside, median(outcomes.map { ($0.high - $0.low) / 2 }),
                      Double(outcomes.reduce(0) { $0 + $1.asked }) / 1000, wrong, outcomes.reduce(0) { $0 + $1.assumed } / Double(Self.sample.count * 1000)))
         XCTAssertLessThanOrEqual(median(errors), 0.03)

@@ -18,6 +18,8 @@ public struct Learner: Sendable {
     /// Right answers and all answers of each kind.
     public private(set) var scores: [Kind: Score] = [:]
     public private(set) var settings: Settings
+    /// Goes up with every change, to tell whether something that was worked out before still holds.
+    public private(set) var edition = 0
 
     public struct Score: Equatable, Sendable {
         public var right = 0
@@ -148,8 +150,17 @@ public struct Learner: Sendable {
 
     // MARK: changes
 
-    /// Keeps an answer, moves the schedule of the word when it was taught, and learns about the level.
-    public mutating func add(_ answer: Answer) -> [Change] {
+    /// Keeps answers, moves the schedule of the words that were taught, and learns about the level.
+    public mutating func add(_ answers: [Answer]) -> [Change] {
+        edition += 1
+        let before = model.answers, changes = answers.flatMap { take($0) }
+        if model.answers > before { level = model.level() }
+        return changes
+    }
+
+    public mutating func add(_ answer: Answer) -> [Change] { add([answer]) }
+
+    private mutating func take(_ answer: Answer) -> [Change] {
         var changes = [Change.answer(answer)]
         if let id = lexicon.number(of: answer.word), let old = cards[id], answer.kind.skill != nil {
             let scheduler = FSRS(retention: settings.retention)
@@ -158,10 +169,7 @@ public struct Learner: Sendable {
             cards[id] = card
             changes.append(.card(card))
         }
-        if let evidence = evidence(answer) {
-            model.add(evidence)
-            level = model.level()
-        }
+        if let evidence = evidence(answer) { model.add(evidence) }
         keep(answer)
         return changes
     }
@@ -169,6 +177,7 @@ public struct Learner: Sendable {
     /// Notes that a lesson was read. The word returns tomorrow at the latest.
     public mutating func teach(_ id: WordID, at date: Date) -> [Change] {
         guard cards[id] == nil else { return [] }
+        edition += 1
         let scheduler = FSRS(retention: settings.retention), memory = scheduler.review(nil, .again, after: 0)
         let card = Card(word: lexicon.text(id), memory: memory, last: date, due: calendar.day(scheduler.interval(memory), after: date), taught: date)
         cards[id] = card
@@ -176,11 +185,13 @@ public struct Learner: Sendable {
     }
 
     public mutating func skip(_ id: WordID, _ skip: Bool) -> [Change] {
+        edition += 1
         if skip { skipped.insert(id) } else { skipped.remove(id) }
         return [.mark(lexicon.text(id), skip ? .skipped : nil)]
     }
 
     public mutating func change(_ settings: Settings) -> [Change] {
+        edition += 1
         self.settings = settings
         return [.settings(settings)]
     }

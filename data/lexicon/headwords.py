@@ -6,6 +6,8 @@ and Wiktionary words that people use today), 2 Old (only in Webster's 1913).
 import collections
 import re
 
+from .text import STOP
+
 CORE, MORE, OLD = 0, 1, 2
 SOURCES = ["oewn", "enable", "12dicts", "yawl", "wiktionary", "webster1913"]
 BIT = {s: 1 << i for i, s in enumerate(SOURCES)}
@@ -17,7 +19,13 @@ VARIANT_GLOSS = re.compile(
     r"^(?:[A-Z][\w,/' ()-]*\s)?(?:spelling|form|version|variant|letter-case form|typography|rendering|pronunciation spelling|"
     r"(?:regional|dated|obsolete|archaic|rare|nonstandard|dialectal|informal|less common|alternative)\s+\w+)\s+of\s+([A-Za-z'-]+)"
     r"(?:\s\([^)]*\))?[.,;:]?$")
-OLD_FORM = re.compile(r"^(?:\([^)]*\)\s*)?(?:obs\.? |the |an? )*(?:(?:3d|2d|3rd|2nd|first|third|second) pers\.|imp\.|p\. ?p\.|p\. ?pr\.|pl\.|pret\.|compar\.|superl\.|plural of|past participle)", re.I)
+# what Webster's 1913 says of a spelling that is only a form of another word: "Imp. & p. p. of Lend.", ", pl. of Phalanx.", "Of Know"
+LEAD = r"^\W*(?:(?i:\([^)]*\)|obs|the|an?|both|sing|indic|pres|archaic|old|contr|contracted|irregular|strong|same|form|pers|3d|2d|1st|3rd|2nd|first|third|second)\b\W*)*"
+FORM_OF = (r"(?:(?i:imp|imperative|p|pr|pl|plur|plural|pret|preterit|compar|superl|comparative|superlative|past|participle|present|gen|genitive|pers|pat tense)\b.{0,40}\bof\b\W{0,2}(?:[A-Z]|th[ia][st]\b)"
+           r"|[Oo]f [A-Z][a-z'-]+\.?$)")
+# and what it says when the meaning stands elsewhere: "See Rostrum, 2.", "Same as Slav."
+OLD_FORM = re.compile(LEAD + FORM_OF)
+POINTER = re.compile(LEAD + f"(?:{FORM_OF}|[Ss]ee [A-Z]|(?:[Tt]he )?[Ss]ame as [A-Z]|(?i:variant|form|spelling) of )")
 INFLECTION_TAGS = {"plural", "past", "participle", "present", "gerund", "comparative", "superlative", "third-person", "singular"}
 UNUSUAL = {"obsolete", "archaic", "nonstandard", "error-unknown-tag", "dialectal", "dated", "rare", "proscribed"}
 NOT_VARIANT = {"abbreviation", "initialism", "acronym", "ellipsis", "clipping", "contraction", "symbol"}
@@ -125,6 +133,39 @@ def form_kinds(tags):
     return set()
 
 
+REGULAR = ("s", "ed", "ing", "er", "est")
+GRAMMAR = STOP | {"ought", "ye", "hers", "theirs", "us", "yourself", "themselves", "ourselves", "yourselves", "whom"}
+FADED = {"obsolete", "archaic", "dated", "rare", "dialectal", "nonstandard", "Scotland", "Northern-England"}
+
+
+def base_of(pool, w):
+    """The commonest word that w may be an inflected form of, unless w is much more common than it: "pants" is hardly ever from "pant"."""
+    z = lambda x: pool.zipf.get(x.lower(), 0)
+    return max((b for b in pool.inflected.get(w, ()) if b.lower() != w.lower() and z(b) >= z(w) - 1.0), key=lambda b: (z(b), b), default=None)
+
+
+def only_a_form(pool, w):
+    """True for a word that the lists hold because it is a form of another: "buttons", also the dung of sheep, or "ate", also an elder sister.
+
+    The short lists leave out regular forms unless they are words of their own, but they do hold the irregular ones."""
+    if w in pool.oewn or w in GRAMMAR or w in pool.separate and w.endswith(REGULAR):
+        return False
+    return base_of(pool, w) is not None
+
+
+def in_use(pool, w):
+    """True when Wiktionary has a meaning of w that is not old, rare or local."""
+    return any(not set(s["t"]) & FADED for e in pool.wikt.get(w, ()) for s in e["s"])
+
+
+def only_a_name(pool, w):
+    """True for "chinese" and "november": only Webster's 1913 has them, and it prints every word with a capital. "kaiser" is in lists of common words."""
+    if not w.islower() or w in pool.enable or w in pool.listed or w in pool.wikt or w in pool.oewn or w not in pool.old:
+        return False
+    title = "-".join(x.capitalize() for x in w.split("-"))
+    return title in pool.wikt or title in pool.oewn or title in pool.names
+
+
 def only_abbreviation(pool, w):
     if w in pool.enable or w in pool.separate:
         return False
@@ -151,7 +192,7 @@ def candidates(pool, more_zipf=1.5):
         if LOWER.match(w):
             consider(w, CORE)
     for w in sorted(pool.enable) + sorted(x for x in pool.listed if LOWER.match(x)):
-        consider(w, CORE)
+        consider(w, CORE if not only_a_form(pool, w) else MORE if in_use(pool, w) else OLD)
     for w in sorted(pool.listed | set(pool.oewn)):
         if TITLE.match(w) and w.lower() not in chosen and is_capital_word(pool, w):
             consider(w, CORE)
@@ -167,6 +208,8 @@ def candidates(pool, more_zipf=1.5):
                 if title not in chosen and is_capital_word(pool, title):
                     pool.old[title] = pool.old[w]
                     consider(title, OLD)
+            elif title in chosen:
+                dropped[w] = "written with a capital"  # the entry of 1913 is about "June", not about "june", to rush
             else:
                 consider(w, OLD)
     return chosen, dropped
@@ -181,9 +224,11 @@ def reason_to_drop(pool, w, tier):
         return "number"
     if only_abbreviation(pool, w):
         return "abbreviation"
+    if only_a_name(pool, w):
+        return "written with a capital"
     if w in pool.misspelt and w not in pool.listed and w not in pool.oewn and w not in pool.wikt:
         return "misspelling"
-    if w in pool.inflected and not pool.separately_defined(w):
+    if w in pool.inflected and not pool.separately_defined(w) or only_a_form(pool, w) and not in_use(pool, w) and w not in pool.old:
         return "inflected form"
     if "-" in w and w not in pool.listed and w not in pool.enable and w not in pool.wikt and w not in pool.old:
         return "phrase with a hyphen"
@@ -206,16 +251,26 @@ RELATING = re.compile(
     r"Adher|Suggest|Reminiscent|According|Descri|Denot|Native|Influenced|Associated|Like|Containing|Using|Speaking|Situated)", re.I)
 
 
+TRIBE = re.compile(r"\b(?:peoples?|tribe|ethnic|nation|indigenous|native|inhabitant|descended)\b")
+OF_A_PLACE = re.compile(r"(?:[ae]n|ic|ish|ese|ene|ite|oic|ous|ch)$")
+
+
 def is_capital_word(pool, w):
-    """Peoples, faiths, eras, days and words made from names, but not the names of people and places themselves."""
-    entries = pool.wikt.get(w, [])
+    """Peoples, faiths, eras, days and words made from names, but not the names of people and places themselves.
+
+    Wiktionary finds a meaning for nearly every name: "Barbados" is also "to press-gang", "Peoria" a tribe. So a word that is a
+    name too, and that WordNet does not have, must look like one that is made from a name, or be rare enough not to be a city."""
+    entries, known = pool.wikt.get(w, []), w in pool.oewn
+    name = w in pool.names and not known
+    rare = pool.zipf.get(w.lower(), 0) < 2.7
+    everyday = any(w in pool.twelve[x] for x in ("6of12", "3esl"))
     for e in entries:
         glosses = [s["g"] for s in e["s"][:2]]
-        if e["p"] == "adjective" and any(RELATING.match(g) and not NAME_GLOSS.search(g[:60]) for g in glosses):
+        if e["p"] == "adjective" and any(RELATING.match(g) and not NAME_GLOSS.search(g[:60]) for g in glosses) and (not name or everyday or OF_A_PLACE.search(w)):
             return True
-        if e["p"] in ("verb", "adverb") and w in pool.listed:
+        if e["p"] in ("verb", "adverb") and w in pool.listed and (known or w.endswith("ize")):
             return True
-        if e["p"] == "noun" and any(PEOPLE.search(g) and not NAME_GLOSS.search(g) for g in glosses):
+        if e["p"] == "noun" and any(PEOPLE.search(g) and not NAME_GLOSS.search(g) and (not name or rare and TRIBE.search(g)) for g in glosses):
             return True
     return pool.oewn_field(w, "noun.time")
 

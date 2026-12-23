@@ -3,7 +3,7 @@ import XCTest
 
 /// From the first question about a word to "mastered", and what the lists show on the way.
 final class LearnerTests: XCTestCase {
-    private let lexicon = Words.lexicon
+    private var lexicon: Lexicon { Words.lexicon }
     private let word = "obdurate"
     private var id: WordID { Words.id(word) }
 

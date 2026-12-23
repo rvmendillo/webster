@@ -2,18 +2,19 @@
 
 **Feature Branch**: `claude/gallant-pasteur-15sg66` | **Created**: 2026-12-23 | **Status**: In progress | **Stories**: 2.1, 2.2
 
-**Input**: "minimize the words i need to study, add various tests to know my level of knowledge".
+**Input**: "minimize the words i need to study, add various tests to know my level of knowledge"; later "if you can add an option to simplify the test but can still accurately and precisely evaluate my current skill level thats better" and "maybe you can cross reference with national standardized tests across countries".
 
 ## User Scenarios & Testing
 
 ### User Story 1 - A short test tells me how many words I know (Priority: P1)
-I answer up to 60 quick questions and see how many word families I know, with a range.
+On eight pages of twelve words I tap those I know. After about two minutes I see how many word families I know, with a range.
 
-**Independent Test**: 1,000 simulated learners take the test; their true counts are compared with the result.
+**Independent Test**: 1,000 simulated learners take the test, in both lengths; their true counts are compared with the result.
 
-1. **Given** a new user, **When** I finish the Level test, **Then** I see "about 31,400 of 57,186 word families, between 29,800 and 33,000" and what that leaves to study.
-2. **Given** I claim to know a made-up word, **When** the test ends, **Then** my estimate is lower than if I had not, and the result says why.
-3. **Given** my answers settle early, **When** the range is narrow enough, **Then** the test ends before 60 questions.
+1. **Given** a new user, **When** I finish the Short test, **Then** I see how many of the word families I know, the range, and what that leaves to study.
+2. **Given** I tap a made-up word, **When** the test ends, **Then** my estimate is lower than if I had not, and the result says why.
+3. **Given** I want it more exact, **When** I choose the Full test, or go on after a Short one, **Then** I am asked what 20 of the words I tapped mean, the hardest first.
+4. **Given** I took a test before, **When** I take another, **Then** it starts from what is known already and asks other words.
 
 ### User Story 2 - Known words leave my list safely (Priority: P1)
 Words I almost certainly know are not in my way, but the app does not trust itself blindly.
@@ -31,27 +32,41 @@ Words I almost certainly know are not in my way, but the app does not trust itse
 1. **Given** the Dictionary Audit, **When** I answer 50 random words, **Then** I see my score with its margin of error.
 2. **Given** a Field test on *Food and drink*, **When** I answer 20 words, **Then** the level for that subject is adjusted, and so are its assumed words.
 
+### User Story 5 - I see how I compare (Priority: P2)
+A number of word families says little by itself. I want to see it next to exams and people I know of.
+
+**Independent Test**: someone who knows only common words, someone in the middle of the native speakers and someone near the top each get a comparison that fits.
+
+1. **Given** a level, **When** I open "How this compares", **Then** I see the level of the Common European Framework that learners with a vocabulary of my size have, and the share I know of the words of each level.
+2. **Given** a country, **When** I look at its exam or school system, **Then** I see what it expects, whether my vocabulary reaches it, and where the number was published.
+3. **Given** native speakers aged 20 and 60, **When** I look at them, **Then** I see how many of 100 know fewer words than I do, with a range.
+4. **Given** any of this, **Then** the app says that it compares vocabulary only, not reading, listening, writing or speaking.
+
 ### Edge Cases
 - Someone who knows nothing, or everything, gets a sensible range at the end of the scale.
 - Someone who says "I know it" to everything gets a wide range and a note, not a high score.
-- A test left half way can be continued or dropped. Its answers count either way.
+- A test left half way is dropped, but its answers count, and the next test starts from them.
+- An exam whose organisers publish neither a number of words nor a link to the framework is not listed.
 - Words added later (another set switched on) use the same level.
 
 ## Requirements
-- **FR-001**: The Level test MUST ask at most 60 questions, of three kinds: a real word (know it or not), a made-up word, and a check of the meaning of a word just claimed.
-- **FR-002**: Each next question MUST be the one expected to narrow the result most, with a minimum number of made-up words and checks.
+- **FR-001**: The Short Level test MUST show eight pages of twelve words, two of them made up, and MUST ask nothing but which words are known. The Full test MUST add 20 questions about the meaning of tapped words, the hardest first.
+- **FR-002**: The words of each page MUST be as hard as the level is likely to be after the pages before.
 - **FR-003**: Results MUST be shown with a 90% range.
 - **FR-004**: The level MUST also learn from the first answer to each word in any other test or session, before that word is taught.
 - **FR-005**: The chance of knowing each word MUST take the subject into account when there are answers in it.
 - **FR-006**: The threshold for assumed words MUST start at 95% and MUST rise when checks show more misses than it allows.
 - **FR-007**: The study list MUST hold family heads only, unless derived words are switched on. It is ordered by usefulness.
 - **FR-008**: Today MUST show the funnel: all words, families, known, assumed, left to study.
+- **FR-009**: The result MUST be compared with the levels of the Common European Framework, with exams or school systems of at least eight countries, and with native speakers. Each number MUST name its published source.
+- **FR-010**: The comparison MUST say that it is about vocabulary only.
 
 ## Success Criteria
-- **SC-001**: Over 1,000 simulated learners, the median error is 3% of the Core families or less.
+- **SC-001**: Over 1,000 simulated learners, the median error is 3% of the Core families or less, for the Short and for the Full test.
 - **SC-002**: The 90% range holds the truth for at least 85% of them.
 - **SC-003**: At most 5% of assumed words are wrong.
-- **SC-004**: Choosing the next question takes under 50 ms.
+- **SC-004**: Choosing the words of the next page takes under 100 ms.
+- **SC-005**: The words of the open graded lists get harder, on average, at every step from A1 to C2.
 
 ## Assumptions
 - The simulated learners include careful ones, some who claim 10–40% of the words they do not know, specialists, people whose knowledge follows frequency only loosely, and errors in the word difficulties themselves.

@@ -157,6 +157,34 @@ public struct Passage: Equatable, Sendable, Identifiable {
     public let gaps: [Gap]
 }
 
+/// A level of the Common European Framework of Reference for Languages.
+public enum CEFR: Int, CaseIterable, Comparable, Identifiable, Sendable {
+    case a1 = 1, a2, b1, b2, c1, c2
+
+    public var id: Int { rawValue }
+    public var label: String { String(describing: self).uppercased() }
+    public static func < (a: CEFR, b: CEFR) -> Bool { a.rawValue < b.rawValue }
+}
+
+/// What an exam or a school system expects, or how many words native speakers know.
+public struct Exam: Equatable, Sendable, Identifiable {
+    public enum Measure: Equatable, Sendable {
+        /// The size of the vocabulary that the syllabus names.
+        case words(Int)
+        /// The level it is officially linked to.
+        case level(CEFR)
+        /// Words of the Core set that the lowest 5%, the middle and the highest 5% know.
+        case natives(low: Int, middle: Int, high: Int)
+    }
+    public let id: Int
+    public let country: String
+    public let name: String
+    public let measure: Measure
+    public let note: String
+    /// Where the number was published.
+    public let source: String
+}
+
 public struct Source: Equatable, Sendable, Identifiable {
     public let id: String
     public let name: String

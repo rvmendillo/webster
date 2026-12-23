@@ -13,6 +13,8 @@ public struct DatabaseError: Error, Equatable, CustomStringConvertible {
     public var description: String { "SQLite \(code): \(message)" }
     /// The disk has no room left.
     public var isFull: Bool { code & 0xFF == SQLITE_FULL }
+    /// The file is not a database, or is broken.
+    public var isDamaged: Bool { [SQLITE_CORRUPT, SQLITE_NOTADB].contains(code & 0xFF) }
 }
 
 /// A value bound to a statement.

@@ -14,23 +14,28 @@ import re
 import numpy as np
 
 KNOTS = [1.0, 1.7, 2.3, 2.9, 3.5, 4.2]
+EASIEST, HARDEST = -10.0, 6.0
+SLOPE = 0.95  # how sharply knowledge falls as words get harder, for most people
+# How many of the 61,800 words of the norms native speakers of American English know at the ages of 20 and 60: the lowest 5%, the
+# middle and the highest 5% (Brysbaert, Stevens, Mandera and Keuleers, 2016, table 4).
+NATIVES = {"20": (27_100, 42_000, 51_700), "60": (35_100, 48_200, 56_400)}
+LIST = 61_800
 TECHNICAL = {"medicine", "anatomy", "chemistry", "biochemistry", "botany", "zoology", "biology", "geology", "mineralogy", "mathematics", "physics",
              "pathology", "pharmacology", "entomology", "ornithology", "ichthyology", "mycology", "linguistics", "grammar", "music", "heraldry",
              "nautical", "architecture", "law", "computing", "astronomy", "ecclesiastical", "Christianity", "Hinduism", "Islam", "Judaism"}
 
 
 class Difficulty:
-    def __init__(self, pool, senses, head_of, spellings):
-        self.pool, self.senses, self.head_of, self.spellings = pool, senses, head_of, spellings
+    def __init__(self, pool, senses, head_of, spellings, frequency):
+        self.pool, self.senses, self.head_of, self.spellings, self.frequency = pool, senses, head_of, spellings, frequency
         best = {}
         for w, h in head_of.items():
-            best[h] = max(best.get(h, 0.0), pool.zipf.get(w, 0.0))
+            best[h] = max(best.get(h, 0.0), frequency.word(w))
         self.family_zipf = best
 
     def zipf(self, w):
         """Frequency of all spellings and inflected forms of a word together, on the Zipf scale (1 = once per 100 million words)."""
-        total = sum(10 ** z for s in self.spellings[w] if (z := self.pool.zipf.get(s, 0.0)) > 0)
-        return math.log10(total) if total else 0.0
+        return self.frequency.together(w, self.spellings[w])
 
     def parts(self, w):
         """The lower frequency of the two words a compound is made of, or 0: "waterfall" is easier than its frequency says."""
@@ -80,7 +85,48 @@ class Difficulty:
         if "rare" in model:
             t = self.rare(x)
             easy = (1 - t) * easy + t * np.minimum(easy, self.rare_features(x, easy) @ np.array(model["rare"]))
-        return np.clip(-easy, -5.0, 6.0)
+        return np.clip(self.for_learners(-easy, x[:, 1]), EASIEST, HARDEST)
+
+    @staticmethod
+    def for_learners(hard, zipf):
+        """Spreads the common words out. Nearly every native speaker knows them, so the norms cannot tell "house" from "backache", but a learner
+        meets them in the order of their frequency. The step per unit of frequency is what tests of learners show (Milton, 2009); the CEFR word
+        lists check the result."""
+        common = np.clip((-hard - 3) / 1.5, 0, 1)
+        return (1 - common) * hard + common * (-3.5 - 2.4 * np.maximum(0, zipf - 3.3))
+
+
+def known(ability, hard):
+    """The share of words of these difficulties that someone of this ability knows."""
+    return float((1 / (1 + np.exp(-SLOPE * (ability - np.asarray(hard))))).mean())
+
+
+def ability_for(share, hard):
+    """The ability of someone who knows this share of the words."""
+    low, high = EASIEST - 5, HARDEST + 5
+    for _ in range(50):
+        middle = (low + high) / 2
+        low, high = (middle, high) if known(middle, hard) < share else (low, middle)
+    return (low + high) / 2
+
+
+def usual_frequency(hard, zipf, listed):
+    """The frequency that goes with each difficulty: the median of the words that several dictionaries list, falling on beyond the hardest of them.
+
+    A spelling that is met far more often than words so few people know owes its count to something else: a name, a foreign word, an abbreviation."""
+    middles, medians = [], []
+    for low in np.arange(-7.0, 0.5, 0.5):
+        found = zipf[listed & (zipf > 0.1) & (hard >= low) & (hard < low + 0.5)]
+        if len(found) >= 20:
+            middles.append(low + 0.25)
+            medians.append(np.median(found))
+    return np.interp(hard, middles, medians) - 0.3 * np.maximum(0, hard - middles[-1])
+
+
+def usefulness(hard, zipf, evidence, tier):
+    """What to learn first: the words met most often, those that few dictionaries list a little later. Among words too rare to count, those that more people know."""
+    doubt = np.array([0.5, 0.3, 0.0, 0.0])[evidence]
+    return np.where(zipf > 0.1, zipf - doubt, 0.9 - 0.3 * hard - 0.2 * tier)
 
 
 def read_norms(path):
@@ -135,8 +181,11 @@ def fit(model, norms, judged, path, seed=1):
     report["rare words judged"] = len(rare_words)
     report["rare words, correlation (five folds)"] = round(float(np.corrcoef(left_out, goal)[0, 1]), 3)
     report["rare words, mean share, predicted and judged"] = [round(float((1 / (1 + np.exp(-left_out))).mean()), 3), round(float(np.mean([judged[x] for x in rare_words])), 3)]
+    out = {"about": "Weights of data/lexicon/difficulty.py, fitted once; see docs/data-sources.md.", "report": report,
+           "weights": [round(float(v), 5) for v in w], "rare": [round(float(v), 5) for v in rare]}
+    hard = model.predict(words, out)
+    out["natives"] = {age: [round(ability_for(n / LIST, hard), 2) for n in known] for age, known in NATIVES.items()}
     with open(path, "w") as f:
-        json.dump({"about": "Weights of data/lexicon/difficulty.py, fitted once; see docs/data-sources.md.", "report": report,
-                   "weights": [round(float(v), 5) for v in w], "rare": [round(float(v), 5) for v in rare]}, f, indent=1)
+        json.dump(out, f, indent=1)
         f.write("\n")
     return report, words, x @ w, y

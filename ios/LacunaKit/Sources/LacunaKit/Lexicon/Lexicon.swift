@@ -24,6 +24,8 @@ public final class Lexicon: Sendable {
     let fieldOf: [UInt8]
     let frequencies: [Int16]
     let difficulties: [Float]
+    private let useful: [Int16]
+    private let levels: [UInt8]
     private let tested: [Int8]
     private let leaks: [UInt8]
     private let numbers: [String: Int32]
@@ -35,9 +37,9 @@ public final class Lexicon: Sendable {
         let meta = Dictionary(uniqueKeysWithValues: try database.rows("SELECT key, value FROM meta") { ($0.text(0), $0.text(1)) })
         let count = Int(meta["words"] ?? "") ?? 0
         var texts = [""], heads: [Int32] = [0], tiers: [UInt8] = [0], flags: [UInt8] = [0], fields: [UInt8] = [0]
-        var frequencies: [Int16] = [0], difficulties: [Float] = [0], tested: [Int8] = [-1], leaks: [UInt8] = [0]
+        var frequencies: [Int16] = [0], difficulties: [Float] = [0], tested: [Int8] = [-1], leaks: [UInt8] = [0], useful: [Int16] = [0], levels: [UInt8] = [0]
         var numbers: [String: Int32] = Dictionary(minimumCapacity: count)
-        _ = try database.rows("SELECT text, head, tier, flags, field, zipf, difficulty, test, leaks FROM word ORDER BY id") { row in
+        _ = try database.rows("SELECT text, head, tier, flags, field, zipf, difficulty, test, leaks, useful, cefr FROM word ORDER BY id") { row in
             numbers[row.text(0)] = Int32(texts.count)
             texts.append(row.text(0))
             heads.append(Int32(row.int(1)))
@@ -48,6 +50,8 @@ public final class Lexicon: Sendable {
             difficulties.append(Float(row.int(6)) / 100)
             tested.append(row.isNull(7) ? -1 : Int8(row.int(7)))
             leaks.append(UInt8(row.int(8)))
+            useful.append(Int16(row.int(9)))
+            levels.append(UInt8(row.int(10)))
         }
         self.database = database
         self.version = meta["version"] ?? ""
@@ -59,6 +63,7 @@ public final class Lexicon: Sendable {
         })
         (self.texts, self.heads, self.tiers, self.flags, self.fieldOf) = (texts, heads, tiers, flags, fields)
         (self.frequencies, self.difficulties, self.tested, self.leaks, self.numbers) = (frequencies, difficulties, tested, leaks, numbers)
+        (self.useful, self.levels) = (useful, levels)
     }
 
     // MARK: every word, from memory
@@ -78,10 +83,11 @@ public final class Lexicon: Sendable {
     public func hasContext(_ id: WordID) -> Bool { flags[id] & Flag.context != 0 }
     public var ids: ClosedRange<WordID> { 1...max(1, count) }
 
-    /// What to learn first: words by how often they are met; words too rare to count by how many people know them.
-    func usefulness(_ id: WordID) -> Double {
-        frequencies[id] > 0 ? frequency(id) : 0.9 - 0.3 * difficulty(id) - 0.2 * Double(tiers[id])
-    }
+    /// What to learn first: words by how often they are met; words too rare to count by how many people know them. On the scale of the frequency.
+    func usefulness(_ id: WordID) -> Double { Double(useful[id]) / 100 }
+
+    /// The level of the Common European Framework at which the word is learned, for the words of the open graded lists.
+    public func cefr(_ id: WordID) -> CEFR? { CEFR(rawValue: Int(levels[id])) }
 
     /// The first letter, without accents, as a capital: "élan" is under E.
     public func letter(of id: WordID) -> String {
@@ -202,6 +208,18 @@ public final class Lexicon: Sendable {
 
     public func madeUpWords() -> [String] {
         read("SELECT text FROM pseudoword ORDER BY text") { $0.text(0) }
+    }
+
+    /// What exams and school systems expect, and how many words native speakers know.
+    public func exams() -> [Exam] {
+        read("SELECT id, country, name, kind, value, low, high, note, source FROM exam ORDER BY id") { row in
+            let measure: Exam.Measure = switch row.int(3) {
+            case 0: .words(row.int(4))
+            case 1: .level(CEFR(rawValue: row.int(4)) ?? .a1)
+            default: .natives(low: row.int(5), middle: row.int(4), high: row.int(6))
+            }
+            return Exam(id: row.int(0), country: row.text(1), name: row.text(2), measure: measure, note: row.text(7), source: row.text(8))
+        }
     }
 
     public func sources() -> [Source] {

@@ -35,6 +35,8 @@ public struct Session: Codable, Equatable, Sendable {
     public private(set) var taught: [String] = []
     public let started: Date
     public let seed: UInt64
+    /// The user cannot listen now: no Dictation in this session.
+    public private(set) var isSilent = false
     private var mistakes: [String: Int] = [:]
 
     /// `isCertain`: new words that need no check, because the user said or showed that they do not know them.
@@ -78,6 +80,9 @@ public struct Session: Codable, Equatable, Sendable {
         }
     }
 
+    /// The user cannot listen now. The word on the screen is asked in another way.
+    public mutating func beSilent() { isSilent = true }
+
     /// Leaves out a word: the user skipped it, or it is not in the word database any more.
     public mutating func drop(_ word: String) { steps.removeAll { $0.word == word } }
 
@@ -103,9 +108,9 @@ extension Session.Step {
 }
 
 extension Learner {
-    /// The skill a question should ask for: the one of the bar that is least proven.
-    public func neededSkill(_ id: WordID) -> Skill {
-        let skills = WordRecord.skills(settings.bar, hasContext: lexicon.hasContext(id))
+    /// The skill a question should ask for: the one of the bar that is least proven. `silent`: no Dictation.
+    public func neededSkill(_ id: WordID, silent: Bool = false) -> Skill {
+        let skills = WordRecord.skills(settings.bar, hasContext: lexicon.hasContext(id)).filter { !silent || $0 != .dictation }
         guard let record = records[id] else { return skills[0] }
         if let missing = skills.first(where: { record.passed[$0] == nil }) { return missing }
         let open = skills.filter { !record.held.contains($0) }
@@ -113,10 +118,10 @@ extension Learner {
     }
 
     /// Kinds of question for the next step, the best first: of the needed skill, and not the same as last time.
-    public func kinds(for id: WordID, _ random: inout some RandomNumberGenerator) -> [Kind] {
+    public func kinds(for id: WordID, silent: Bool = false, _ random: inout some RandomNumberGenerator) -> [Kind] {
         let record = records[id] ?? WordRecord()
         // the two that work for nearly every word come first; the others bring variety
-        var order: [Kind] = switch neededSkill(id) {
+        var order: [Kind] = switch neededSkill(id, silent: silent) {
         case .meaning: [.meaning, .reverse].shuffled(using: &random)
         case .context: [.fillTheGap, .rightUse, .whichMeaning].shuffled(using: &random)
         case .recall: [.recall]

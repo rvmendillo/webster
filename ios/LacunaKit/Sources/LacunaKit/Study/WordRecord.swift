@@ -84,8 +84,9 @@ public struct WordRecord: Equatable, Sendable {
     static func skills(_ bar: Bar, hasContext: Bool) -> [Skill] { bar.skills.filter { hasContext || $0 != .context } }
 
     /// Known without a lesson: every skill was right, with two proofs of different kinds. "I know it" is one of them.
+    /// A few words can be asked in one way only: for those, three right answers.
     func isProven(_ bar: Bar, hasContext: Bool) -> Bool {
-        !wasMissed && Self.skills(bar, hasContext: hasContext).allSatisfy { passed[$0] != nil } && rightKinds.count + (claim == true ? 1 : 0) >= 2
+        !wasMissed && Self.skills(bar, hasContext: hasContext).allSatisfy { passed[$0] != nil } && (rightKinds.count + (claim == true ? 1 : 0) >= 2 || right >= 3)
     }
 
     func isMastered(_ bar: Bar, hasContext: Bool) -> Bool { Self.skills(bar, hasContext: hasContext).allSatisfy(held.contains) }

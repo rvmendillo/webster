@@ -1,0 +1,160 @@
+import LacunaKit
+import SwiftUI
+
+extension Color {
+    /// A colour of the brand, for light and dark.
+    static func brand(_ role: Palette.Role) -> Color {
+        Color(uiColor: UIColor { traits in
+            let colour = traits.userInterfaceStyle == .dark ? Palette.dark(role) : Palette.light(role)
+            return UIColor(red: colour.red, green: colour.green, blue: colour.blue, alpha: 1)
+        })
+    }
+}
+
+extension Font {
+    /// Headwords and numbers are set in the system's serif, New York. Everything else is in the system font.
+    static func serif(_ style: Font.TextStyle, _ weight: Font.Weight = .semibold) -> Font { .system(style, design: .serif, weight: weight) }
+}
+
+/// The page behind everything.
+struct Paper: View {
+    var body: some View { Color.brand(.paper).ignoresSafeArea() }
+}
+
+extension View {
+    /// Text of a comfortable width in the middle of a wide screen.
+    func readable(_ width: CGFloat = 680) -> some View { frame(maxWidth: width).frame(maxWidth: .infinity) }
+
+    /// A card on the page.
+    func card(padding: CGFloat = 16) -> some View {
+        self.padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.brand(.card), in: .rect(cornerRadius: 20))
+    }
+
+    func paper() -> some View { background(Paper()) }
+
+    /// Shorter animations become none when the user wants less motion.
+    func gentle<Value: Equatable>(_ value: Value) -> some View { modifier(Gentle(value: value)) }
+}
+
+private struct Gentle<Value: Equatable>: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var isStill
+    let value: Value
+    func body(content: Content) -> some View { content.animation(isStill ? nil : .snappy(duration: 0.25), value: value) }
+}
+
+/// The main button of a screen: the marigold piece that fills the gap.
+struct MainButton: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.headline)
+            .multilineTextAlignment(.center)
+            .padding(.vertical, 14)
+            .padding(.horizontal, 20)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .foregroundStyle(Color.brand(isEnabled ? .onMarigold : .quiet))
+            .background(Color.brand(isEnabled ? .marigold : .line), in: .rect(cornerRadius: 16))
+            .opacity(configuration.isPressed ? 0.75 : 1)
+            .contentShape(.rect(cornerRadius: 16))
+    }
+}
+
+/// A button that matters less.
+struct QuietButton: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.headline)
+            .multilineTextAlignment(.center)
+            .padding(.vertical, 12)
+            .padding(.horizontal, 18)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .foregroundStyle(Color.brand(.ink))
+            .background(Color.brand(.card), in: .rect(cornerRadius: 16))
+            .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(Color.brand(.line), lineWidth: 1.5) }
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .contentShape(.rect(cornerRadius: 16))
+    }
+}
+
+/// How far something is: a line that a marigold piece fills.
+struct GapBar: View {
+    let value: Double
+    let label: String
+
+    var body: some View {
+        GeometryReader { space in
+            Capsule().fill(Color.brand(.line)).overlay(alignment: .leading) {
+                Capsule().fill(Color.brand(.marigold)).frame(width: max(space.size.height, space.size.width * min(1, max(0, value))))
+            }
+        }
+        .frame(height: 8)
+        .gentle(value)
+        .accessibilityElement()
+        .accessibilityLabel(label)
+        .accessibilityValue(percent(min(1, max(0, value))))
+    }
+}
+
+/// A small heading above a group.
+struct Heading: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text).font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand(.quiet)).accessibilityAddTraits(.isHeader)
+    }
+}
+
+extension EnvironmentValues {
+    /// The window is wider than high, with room for two columns. RootView measures it.
+    @Entry var isWide = false
+}
+
+/// Two parts side by side in landscape, one above the other in portrait and at the largest text sizes.
+struct SideBySide<First: View, Second: View>: View {
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.isWide) private var isWide
+    @ViewBuilder let first: First
+    @ViewBuilder let second: Second
+
+    var body: some View {
+        let columns = isWide && !textSize.isAccessibilitySize
+        let layout = columns ? AnyLayout(HStackLayout(alignment: .top, spacing: 24)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 20))
+        layout {
+            first.frame(maxWidth: .infinity, alignment: .leading)
+            second.frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .readable(columns ? 1080 : 680)
+    }
+}
+
+/// Lays its parts out like words in a line, and starts a new line when one is full.
+struct Flow: Layout {
+    var space: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let places = arrange(subviews, width: proposal.width ?? .infinity)
+        return CGSize(width: proposal.width ?? places.map(\.maxX).max() ?? 0, height: places.map(\.maxY).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (view, place) in zip(subviews, arrange(subviews, width: bounds.width)) {
+            view.place(at: CGPoint(x: bounds.minX + place.minX, y: bounds.minY + place.minY), proposal: ProposedViewSize(place.size))
+        }
+    }
+
+    private func arrange(_ views: Subviews, width: CGFloat) -> [CGRect] {
+        var places: [CGRect] = [], x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0
+        for view in views {
+            let size = view.sizeThatFits(ProposedViewSize(width: width.isFinite ? width : nil, height: nil))
+            if x > 0, x + size.width > width {
+                (x, y, line) = (0, y + line + space, 0)
+            }
+            places.append(CGRect(origin: CGPoint(x: x, y: y), size: size))
+            (x, line) = (x + size.width + space, max(line, size.height))
+        }
+        return places
+    }
+}

@@ -54,7 +54,7 @@ public enum Evidence: Hashable, Sendable {
 
 /// How many word families of the Core set there are at each difficulty and in each subject.
 public struct WordBank: Sendable {
-    static let lowest = -6.0, step = 0.1, steps = 130
+    static let lowest = -10.0, step = 0.1, steps = 170
     /// [subject][difficulty step]
     let counts: [[Double]]
     let all: [Double]
@@ -85,7 +85,8 @@ func logistic(_ x: Double) -> Double { 1 / (1 + exp(-x)) }
 /// often they say "I know it" about a word they do not know. Every combination on a grid has a weight; each answer
 /// makes the combinations that explain it heavier (Bayes' rule).
 public struct LevelModel: Sendable {
-    static let abilities = stride(from: -7.0, through: 7.0001, by: 0.1).map { $0 }
+    /// From someone who knows a few hundred words to someone who knows nearly all.
+    static let abilities = stride(from: -10.0, through: 7.0001, by: 0.1).map { $0 }
     static let slopes = [0.55, 0.7, 0.85, 1.0, 1.2, 1.5]
     static let falseClaims = [0.01, 0.03, 0.07, 0.13, 0.22, 0.35, 0.55, 0.8]
     /// Real people do not follow a curve exactly, so an answer counts for a little less than the model says…
@@ -110,7 +111,7 @@ public struct LevelModel: Sendable {
         for ability in Self.abilities {
             for slope in Self.slopes {
                 sizes.append(zip(bank.all, 0...).reduce(0) { $0 + ($1.0 == 0 ? 0 : $1.0 * logistic(slope * (ability - WordBank.difficulty($1.1)))) })
-                let common = -pow((ability - 0.2) / 2.4, 2) / 2 - pow(log(slope / 0.95) / 0.3, 2) / 2
+                let common = -pow((ability + 0.7) / 3, 2) / 2 - pow(log(slope / 0.95) / 0.3, 2) / 2
                 for rate in Self.falseClaims { weights.append(common - pow(log(rate / 0.05) / 1.3, 2) / 2) }
             }
         }

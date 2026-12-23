@@ -8,7 +8,8 @@ import collections
 import os
 import re
 
-from .text import tokens
+from .options import cut_length, own_pieces
+from .text import FRAME, tokens
 
 # How much evidence an affix needs. A: regular, B: a link or a definition that names the base, C: the definition only.
 SUFFIX = {
@@ -27,7 +28,7 @@ PREFIX = {
     "self": "C", "mid": "C", "en": "C", "em": "C", "be": "C", "ex": "C", "quasi": "C", "pro": "C", "trans": "C", "hyper": "C", "a": "C", "up": "C",
     "fore": "C", "extra": "C", "intra": "C", "multi": "C", "bi": "C", "tri": "C", "uni": "C", "mal": "C", "pan": "C", "proto": "C", "pseudo": "C",
 }
-STRENGTH = ["linked to it", "regular", "a form of it", "defined by it", "another name for it"]
+STRENGTH = ["linked to it", "regular", "a form of it", "defined by it", "another name for it", "made of it"]
 SHORT = {"do", "go", "be", "ox"}  # the only words of two letters that build others
 VERY_REGULAR = {"ly", "ness", "ally", "ability", "ibility", "un", "non", "less", "like", "able", "er", "ish", "ed", "ing"}
 
@@ -95,12 +96,41 @@ class Families:
         endings = collections.Counter(re.sub(r"\s*\(.*\)$", "", p) for es in pool.wikt.values() for e in es for m in e.get("m", []) if m[0] != "from" for p in m[1:])
         self.endings = {a for a in SUFFIX if a} | {a[1:] for a, n in endings.items() if n >= 3 and re.fullmatch(r"-[a-z]{2,}", a) and (a[1:] not in heads or len(a) < 4)}
         self.parent, self.why, self.runon_of = {}, {}, collections.defaultdict(set)
+        self.itself = {w: w for w in heads}
+        self.made_from = {}
+        for w in heads:
+            base = self.made_of(w)
+            if base is None:
+                continue
+            if len(base) > len(w) and spelling_link(base, w):
+                w, base = base, w  # "lyophobe: a lyophobic substance": it is the longer word that was made from the other
+            self.made_from.setdefault(w, base)
 
     def lemmas(self, form):
         """The words a form may belong to, without the unlikely ones: "does" is from "do", hardly ever from "doe"."""
         found = self.pool.inflected.get(form, ())
         best = max((self.pool.zipf.get(x, 0) for x in found), default=0)
         return [x for x in found if self.pool.zipf.get(x, 0) >= best - 1.5]
+
+    def made_of(self, w):
+        """The base of a word whose definition says next to nothing else: "of or relating to tetanus", "to transform into podzol".
+        Of two, the one fewer people know. Such a word cannot be asked by itself either: its definition gives it away."""
+        senses = self.senses.all[w]
+        if not senses:
+            return None
+        brief = senses[0]["gloss"][:cut_length(senses[0]["gloss"])]
+        own = {t for t, _ in own_pieces(brief, w, self.itself, self.forms)}
+        if not own or len({t for t in tokens(brief) if len(t) > 1 and t not in FRAME and t not in own}) > 1:
+            return None
+        bases = {b for t in own for b in (t, self.forms.get(t, t), t.capitalize(), self.forms.get(t.capitalize(), t), *self.lemmas(t)) if b in self.heads and b != w}
+        bases = bases or {b for t in own for b in self.stems(t) if b != w}
+        return min(bases, key=lambda b: (self.pool.zipf.get(b.lower(), 0), b), default=None)
+
+    def stems(self, t):
+        """The words that a regular ending was added to: "proactiveness", which no list has, leads to "proactive"."""
+        return {base for affix in VERY_REGULAR if affix in SUFFIX and t.endswith(affix) and len(t) - len(affix) >= 3
+                for stem in [t[: -len(affix)]] for base in (stem, stem + "e", stem[:-1] + "y" if stem.endswith("i") else stem)
+                if len(base) >= 4 and base in self.heads}
 
     def simpler(self, base, w):
         mine, theirs = self.pool.zipf.get(w, 0), self.pool.zipf.get(base, 0)
@@ -139,7 +169,7 @@ class Families:
 
         def add(base, source, link=None):
             base = base if base in self.heads else self.forms.get(base, base)
-            if base == w or base not in self.heads or len(base) < 2 or (w, base) in self.apart or source != "same" and not self.simpler(base, w):
+            if base == w or base not in self.heads or len(base) < 2 or (w, base) in self.apart or source not in ("same", "only") and not self.simpler(base, w):
                 return
             link = link or spelling_link(w, base) or spelling_link(w, base.lower()) or prefixed.get(base)
             if link is not None:
@@ -166,6 +196,9 @@ class Families:
             link = spelling_link(w, other) or self.stem_link(w, other) or self.stem_link(other, w)
             if link and (self.pool.zipf.get(other, 0), -len(other), other) > (self.pool.zipf.get(w, 0), -len(w), w):
                 add(other, "same", link)
+        only = self.made_from.get(w)
+        if only:
+            add(only, "only", spelling_link(w, only) or ("~", "suffix"))
         for affix in PREFIX:
             if w.startswith(affix) and len(w) - len(affix) >= 4:
                 add(w[len(affix):].lstrip("-"), "rule")
@@ -195,6 +228,8 @@ class Families:
         level = "C" if affix == "~" else (PREFIX if kind == "prefix" else SUFFIX)[affix]
         z = self.pool.zipf
         mine, theirs = z.get(w, 0), z.get(base, 0)
+        if "only" in sources:
+            return "made of it"
         if "same" in sources:
             return "another name for it"
         near = self.alike(w, base)
@@ -258,7 +293,7 @@ class Families:
         for w in sorted(self.parent, key=lambda w: (depth(w), len(w), w)):
             base, affix, why = self.why[w]
             top = self.root(w)
-            if top == base or affix in VERY_REGULAR or why == "another name for it":
+            if top == base or affix in VERY_REGULAR or why in ("another name for it", "made of it"):
                 continue
             if self.alike(w, top) < 0.3:
                 del self.parent[w]

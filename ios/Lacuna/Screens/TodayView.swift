@@ -1,0 +1,144 @@
+import LacunaKit
+import SwiftUI
+
+/// The first tab: where the user stands, and one button that starts the right thing.
+struct TodayView: View {
+    enum Cover: String, Identifiable {
+        case session, levelTest
+        var id: String { rawValue }
+    }
+
+    @Environment(AppModel.self) private var app
+    @State private var cover: Cover?
+    @State private var isShowingSettings = false
+
+    var body: some View {
+        ScrollView {
+            if let today = app.today, let overview = app.overview {
+                SideBySide {
+                    VStack(alignment: .leading, spacing: 20) {
+                        plan(today)
+                        if today.action != .takeLevelTest { finish(today, overview) }
+                    }
+                } second: {
+                    KnownCard(today: today, funnel: overview.funnel, hasLevel: today.action != .takeLevelTest || app.learner.level.answers > 0)
+                }
+                .padding()
+            } else {
+                ProgressView("Working out your day").controlSize(.large).frame(maxWidth: .infinity, minHeight: 320)
+            }
+        }
+        .paper()
+        .navigationTitle("Today")
+        .settingsButton($isShowingSettings, app: app)
+        .task(id: app.learner.edition) { await app.refresh() }
+        .fullScreenCover(item: $cover, onDismiss: { Task { await app.refresh() } }) { cover in
+            switch cover {
+            case .session: SessionView(app: app)
+            case .levelTest: LevelTestView(app: app)
+            }
+        }
+        .wordPages()
+    }
+
+    private func plan(_ today: Today) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Heading("Your plan")
+            Text(today.plan).font(.title3).foregroundStyle(Color.brand(.ink)).accessibilityIdentifier("plan")
+            Button(today.button) {
+                switch today.action {
+                case .takeLevelTest: cover = .levelTest
+                case .start:
+                    app.startSession()
+                    cover = .session
+                case .goOn: cover = .session
+                case .nothing: break
+                }
+            }
+            .buttonStyle(MainButton())
+            .disabled(today.action == .nothing)
+            .accessibilityIdentifier("main-button")
+            if today.action == .takeLevelTest {
+                Button("Start without it") {
+                    app.startSession()
+                    cover = .session
+                }
+                .buttonStyle(QuietButton())
+            }
+        }
+        .card()
+    }
+
+    private func finish(_ today: Today, _ overview: Overview) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Heading("Where this leads")
+            Text(today.finish)
+            if overview.streak > 0 {
+                Label("\(count(overview.streak, "day")) in a row, \(count(overview.answersToday, "answer")) today", systemImage: "flame").foregroundStyle(Color.brand(.amber))
+            }
+        }
+        .foregroundStyle(Color.brand(.ink))
+        .card()
+    }
+}
+
+extension View {
+    /// The gear that opens Settings.
+    func settingsButton(_ isShowing: Binding<Bool>, app: AppModel) -> some View {
+        toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Settings", systemImage: "gearshape") { isShowing.wrappedValue = true }.accessibilityIdentifier("settings")
+            }
+        }
+        .sheet(isPresented: isShowing) { SettingsView(app: app).environment(app) }
+    }
+}
+
+/// How the dictionary shrinks to what is left.
+struct KnownCard: View {
+    let today: Today
+    let funnel: Funnel
+    let hasLevel: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Heading("Word families you know")
+            if hasLevel {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(today.known).font(.serif(.title, .bold)).foregroundStyle(Color.brand(.ink)).accessibilityIdentifier("known")
+                    Text(today.knownRange).font(.subheadline).foregroundStyle(Color.brand(.quiet))
+                }
+            } else {
+                Text("The Level test will tell you, in about two minutes.").foregroundStyle(Color.brand(.quiet))
+            }
+            Divider()
+            Heading("Your list")
+            row("Words in your sets", funnel.words)
+            row("Word families", funnel.families)
+            row("Known or assumed known", -funnel.alreadyKnown)
+            row("Learning", -funnel[.learning])
+            row("Mastered", -funnel[.mastered])
+            row("Skipped", -funnel[.skipped])
+            Divider()
+            HStack {
+                Text("Left to check or learn").font(.headline)
+                Spacer(minLength: 12)
+                Text(number(funnel.left)).font(.serif(.title3)).monospacedDigit().accessibilityIdentifier("left")
+            }
+            .foregroundStyle(Color.brand(.ink))
+            .accessibilityElement(children: .combine)
+        }
+        .card()
+    }
+
+    @ViewBuilder private func row(_ text: String, _ value: Int) -> some View {
+        if value != 0 {
+            HStack {
+                Text(text).foregroundStyle(Color.brand(.quiet))
+                Spacer(minLength: 12)
+                Text(value < 0 ? "− \(number(-value))" : number(value)).monospacedDigit().foregroundStyle(Color.brand(.ink))
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+}

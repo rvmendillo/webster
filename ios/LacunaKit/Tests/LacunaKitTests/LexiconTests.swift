@@ -2,7 +2,7 @@ import XCTest
 @testable import LacunaKit
 
 final class LexiconTests: XCTestCase {
-    private let lexicon = Words.lexicon
+    private var lexicon: Lexicon { Words.lexicon }
 
     func testTheWordsAreThere() {
         XCTAssertGreaterThan(lexicon.count, 150_000)

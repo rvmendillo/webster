@@ -17,8 +17,8 @@ public struct QuestionMaker: Sendable {
         case .opposite: opposite(id, &random).map(Question.Body.choice)
         case .oddOneOut: oddOneOut(id, &random).map(Question.Body.choice)
         case .wordParts: wordParts(id, &random).map(Question.Body.choice)
-        case .recall: typed(id, spoken: false).map(Question.Body.typed)
-        case .dictation: typed(id, spoken: true).map(Question.Body.typed)
+        case .recall: typed(id, spoken: false, mustSayEnough: true).map(Question.Body.typed)
+        case .dictation: typed(id, spoken: true, mustSayEnough: false).map(Question.Body.typed)
         case .fillTheGap: fillTheGap(id, &random).map(Question.Body.choice)
         case .whichMeaning: whichMeaning(id, &random).map(Question.Body.choice)
         case .rightUse: rightUse(id, &random).map(Question.Body.choice)
@@ -28,10 +28,11 @@ public struct QuestionMaker: Sendable {
         return body.map { Question(kind: kind, word: id, body: $0) }
     }
 
-    /// The first of these kinds that the word has material for.
+    /// The first of these kinds that the word has material for. When a word has to be written from a definition that hardly says
+    /// anything without its relatives, only the word itself is hidden: "the act of abating" for "abatement".
     public func make(anyOf kinds: [Kind], for id: WordID, _ random: inout some RandomNumberGenerator) -> Question? {
         for kind in kinds { if let question = make(kind, for: id, &random) { return question } }
-        return nil
+        return kinds.contains(.recall) ? typed(id, spoken: false, mustSayEnough: false).map { Question(kind: .recall, word: id, body: .typed($0)) } : nil
     }
 
     // MARK: words
@@ -106,10 +107,14 @@ public struct QuestionMaker: Sendable {
                       wrong: wrong.map { Question.Option($0.meaning, note: $0.spelling) }, &random)
     }
 
-    private func typed(_ id: WordID, spoken: Bool) -> Question.Typed? {
+    private func typed(_ id: WordID, spoken: Bool, mustSayEnough: Bool) -> Question.Typed? {
         guard let sense = tested(id) else { return nil }
-        let shown = masker.hide(id, in: sense.brief), text = lexicon.text(id)
-        guard spoken || shown.count == 0 || Masker.saysEnough(shown.text) else { return nil }
+        var shown = masker.hide(id, in: sense.brief)
+        let text = lexicon.text(id)
+        if shown.count > 0, !Masker.saysEnough(shown.text) {
+            guard !mustSayEnough else { return nil }
+            shown = masker.hide(only: id, in: sense.brief)
+        }
         let variants = lexicon.forms(of: id).filter { $0.kind == .variant }.map(\.text)
         return Question.Typed(definition: shown.text, part: sense.part, spoken: spoken ? text : nil, firstLetter: String(text.prefix(1)), length: text.count, accepted: [text] + variants,
                               alsoFit: lexicon.links(of: id).filter { $0.kind == .synonym && $0.sense == sense.id }.map { lexicon.text($0.other) }, note: sense.definition)
@@ -182,7 +187,7 @@ public struct QuestionMaker: Sendable {
     }
 
     private func rightUse(_ id: WordID, _ random: inout some RandomNumberGenerator) -> Question.Choice? {
-        let own = lexicon.examples(of: id).filter { $0.fit >= 0.25 && $0.form != .variant && $0.text.unicodeScalars.count <= 170 && Masker.tokens($0.text).count >= 6 }
+        let own = lexicon.examples(of: id).filter { $0.fit >= 0.1 && $0.form != .variant && $0.text.unicodeScalars.count <= 170 && Masker.tokens($0.text).count >= 6 }
         let test = lexicon.testedSense(id)
         guard let right = own.sorted(by: { ($0.sense == test ? 1 : 0, $0.fit) > ($1.sense == test ? 1 : 0, $1.fit) }).prefix(2).randomElement(using: &random) else { return nil }
         let wrong = lexicon.misuses(of: id).shuffled(using: &random).prefix(3).map { example -> Question.Option in

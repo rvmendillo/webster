@@ -20,7 +20,7 @@ public struct Today: Equatable, Sendable {
         case (let session?, _):
             (action, button, self.plan) = (.goOn, "Continue", "\(count(session.steps.count, "step")) left")
         case (nil, false):
-            (action, button, self.plan) = (.takeLevelTest, "Take the Level test", "About 5 minutes. It finds the words you know, so that you never study them.")
+            (action, button, self.plan) = (.takeLevelTest, "Take the Level test", "About 2 minutes. It finds the words you know, so that you never study them.")
         case (nil, true) where plan.isEmpty:
             (action, button, self.plan) = (.nothing, "Nothing to do today", "Come back tomorrow, or take a test.")
         case (nil, true):

@@ -29,7 +29,7 @@ final class DatabaseTests: XCTestCase {
             throw Stop()
         }) { XCTAssertTrue($0 is Stop) }
         XCTAssertEqual(try database.first("SELECT count(*) FROM t") { $0.int(0) }, 0)
-        try database.transaction { try database.run("INSERT INTO t (a) VALUES (1)") }
+        _ = try database.transaction { try database.run("INSERT INTO t (a) VALUES (1)") }
         XCTAssertEqual(try database.first("SELECT count(*) FROM t") { $0.int(0) }, 1)
     }
 

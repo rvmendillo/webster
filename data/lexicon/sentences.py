@@ -48,17 +48,35 @@ def fix(text):
 
 def scan_error(t, zipf):
     """True when a rare spelling is one misread letter away from a common word."""
-    limit = max(3.6, zipf.get(t, 0) + 2.2)
+    limit = max(3.6, zipf.get(t, 0) + 1.8)
     return any(zipf.get(t[:m.start()] + b + t[m.end():], 0) >= limit for a, b in CONFUSED for m in re.finditer(a, t))
 
 
+def older(t):
+    """Spellings of today that t may be an old form of: "haue" gives "have", "selfe" gives "self", "bodie" gives "body"."""
+    out = {t[:m.start()] + b + t[m.end():] for a, b in ("uv", "vu", "ij") for m in re.finditer(a, t)}
+    return out | ({t[:-1]} if t.endswith("e") else set()) | ({t[:-2] + "y"} if t.endswith("ie") else set())
+
+
+BROKEN = re.compile(r"[a-z]- (?!(?:and|or|nor|to|but|than|as|through)\b)[a-z]")  # a word cut at the end of a line: "micro- organisms"
+# words that no English sentence of some length can do without
+ENGLISH = set("""the a an of to and in is was be are were been am for with that it its his her he she they them their this these those i you we us me my your our not no as
+at by on from or but if so all one who which what when where how will would shall should can could may might must do does did have has had there here up out than then
+too very some any more most such only into over under about after before""".split())
+
+
+def in_english(text, least=0.15):
+    words = [w.lower() for w in WORD.findall(text)]
+    return len(words) < 6 or sum(w in ENGLISH for w in words) >= least * len(words)
+
+
 def readable(text, known):
-    """False for old print and for a text with two or more spellings that no dictionary has ("deliuer", "vp")."""
-    if OLD_PRINT.search(text):
+    """False for old print, for other languages, for words cut in two, and for a text with an old spelling or two spellings that no dictionary has."""
+    if OLD_PRINT.search(text) or BROKEN.search(text) or not in_english(text):
         return False
     strange = {t for m in WORD.finditer(text) if (t := m.group()).islower() and "'" not in t and text[m.end():m.end() + 1] != "." and t not in known
                and not all(x in known for x in t.split("-"))}
-    return len(strange) < 2
+    return len(strange) < 2 and not any(len(x) > 1 and x in known for t in strange for x in older(t))
 
 
 BEFORE_NOUN = set("a an the this these those his her its their our my your no each every some any another".split())
@@ -99,9 +117,9 @@ def whole(text, start, length):
 
 
 def stands_alone(text, start, length, w):
-    """False for a piece of a longer word ("sé|ance|") and for a name that is spelled like the word ("La Toupe")."""
+    """False for a piece of a longer word ("sé|ance|", "'er bedroom") and for a name that is spelled like the word ("La Toupe")."""
     before, after = text[:start], text[start + length:]
-    if not whole(text, start, length):
+    if not whole(text, start, length) or length <= 3 and before[-1:] in ("'", "’") and not before[-2:-1].isalpha():
         return False
     lead = before.rstrip(" \"'“‘(—-")
     return not (w.islower() and text[start].isupper() and lead and lead[-1] not in ".!?:")

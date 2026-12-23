@@ -14,6 +14,15 @@ struct Masker {
     part relating pertaining characterized characteristic resembling having found given known called see also you your we our us i me my
     """.split(separator: " ").map(String.init))
 
+    /// Words that only say how a definition is built: "in a polygonal manner", "the extent to which something is tunable" (FRAME in data/lexicon/text.py).
+    static let frame = Set("""
+    manner fashion way ways synonym extent degree able capable again anew back related relate relates concerning concerned regarding belonging \
+    derived formed consisting composed containing contained involving involved used befitting fitting suitable fit instance example property characteristics characterized \
+    characterised features feature like similar resembles resemble respect resulting results tending tendency liable having full lacking free number two both either \
+    present past participle plural forms fact practice study engaged person's one's someone's something's thing's alternative variant spelling rare obsolete archaic \
+    capacity ability power nature kinds sorts types member members especially typically chiefly generally often sometimes specifically
+    """.split(separator: " ").map(String.init))
+
     let lexicon: Lexicon
 
     struct Token: Equatable {
@@ -45,7 +54,7 @@ struct Masker {
     }
 
     /// Whether enough is left of a text to answer a question about it.
-    static func saysEnough(_ text: String) -> Bool { contentWords(text).count >= 3 }
+    static func saysEnough(_ text: String) -> Bool { contentWords(text).subtracting(frame).count >= 2 }
 
     /// The words of a text that give `id` away, each with the piece of spelling it shares with the word.
     func pieces(in text: String, givingAway id: WordID) -> [(token: Token, shared: String)] {
@@ -92,12 +101,20 @@ struct Masker {
     /// The text with every giveaway hidden, except pieces that help nobody because each of `others` is spelled with them.
     func hide(_ id: WordID, in text: String, unlessIn others: [WordID] = []) -> (text: String, count: Int) {
         let spelled = others.map { lexicon.text($0).lowercased() }
-        let found = pieces(in: text, givingAway: id).filter { piece in spelled.isEmpty || !spelled.allSatisfy { $0.contains(piece.shared) } }
+        return Self.hide(pieces(in: text, givingAway: id).filter { piece in spelled.isEmpty || !spelled.allSatisfy { $0.contains(piece.shared) } }.map(\.token), in: text)
+    }
+
+    /// The text with only the word itself hidden, in any of its forms.
+    func hide(only id: WordID, in text: String) -> (text: String, count: Int) {
+        Self.hide(Self.tokens(text).filter { lexicon.lookUp($0.text) == id }, in: text)
+    }
+
+    private static func hide(_ tokens: [Token], in text: String) -> (text: String, count: Int) {
         var out = text.unicodeScalars
-        for (token, _) in found.reversed() {
+        for token in tokens.reversed() {
             let start = out.index(out.startIndex, offsetBy: token.range.lowerBound)
-            out.replaceSubrange(start..<out.index(start, offsetBy: token.range.count), with: Self.mask.unicodeScalars)
+            out.replaceSubrange(start..<out.index(start, offsetBy: token.range.count), with: mask.unicodeScalars)
         }
-        return (String(out), found.count)
+        return (String(out), tokens.count)
     }
 }

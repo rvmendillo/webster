@@ -11,6 +11,14 @@ person thing things kind sort type form make made makes making cause causing cau
 part relating pertaining characterized characteristic resembling having found given known called see also you your we our us i me my""".split())
 
 
+# words that only say how a definition is built: "in a polygonal manner", "synonym of", "the extent to which something is tunable"
+FRAME = STOP | set("""manner fashion way ways synonym extent degree able capable again anew back related relate relates concerning concerned regarding belonging
+derived formed consisting composed containing contained involving involved used befitting fitting suitable fit instance example property characteristics characterized
+characterised features feature like similar resembles resemble respect resulting results tending tendency liable having full lacking free number two both either
+present past participle plural forms fact practice study engaged person's one's someone's something's thing's alternative variant spelling rare obsolete archaic
+capacity ability power nature kinds sorts types member members especially typically chiefly generally often sometimes specifically""".split())
+
+
 def tokens(text):
     return [t.lower() for t in TOKEN.findall(text)]
 

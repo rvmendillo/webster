@@ -31,6 +31,8 @@ A *lacuna* is a gap, a missing part. The app finds the gaps in your vocabulary a
 - FR13 Context: Fill the gap, Which meaning, Right use, Passage.
 - FR14 Every test is marked exactly by the app. After each answer the app shows what was right and why.
 - FR15 Results are kept: score by test type, by field and over time.
+- FR25 The Level test has two lengths. **Short**: eight pages of twelve words, on which the user only taps the words they know; about 2 minutes. **Full**: the same, then 20 questions about the meaning of tapped words; about 5 minutes. Both meet NFR3. A Short test can go on and become a Full one.
+- FR26 **How this compares**: the level next to the levels of the Common European Framework, to national exams and school systems of several countries, and to native speakers. Every number has a published source. The app says that this is about vocabulary only.
 
 ## Study
 - FR16 Spaced repetition (FSRS-6) chooses when each word returns.
@@ -48,7 +50,7 @@ A *lacuna* is a gap, a missing part. The app finds the gaps in your vocabulary a
 ## Non-functional requirements
 - NFR1 Merriam-Webster's API terms are met (constitution I).
 - NFR2 Correctness: 100% of the lines of `LacunaKit` covered; the scheduler equals `py-fsrs`; every generated question has exactly one right answer.
-- NFR3 Honest estimates: on 1,000 simulated learners, a median error of 3% of the dictionary or less, a 90% range that holds the truth at least 85% of the time, and at most 5% of the assumed words wrong.
+- NFR3 Honest estimates: on 1,000 simulated learners, for both lengths of the Level test, a median error of 3% of the dictionary or less, a 90% range that holds the truth at least 85% of the time, and at most 5% of the assumed words wrong.
 - NFR4 Offline, iPhone and iPad, portrait and landscape, light and dark, largest text sizes, VoiceOver.
 - NFR5 Fast: search results within 50 ms; the first screen within 2 seconds on a simulator.
 - NFR6 Resilient: progress is saved after every answer; a session continues after the app is closed.

@@ -20,8 +20,8 @@ CREATE TABLE field (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
 CREATE TABLE label (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
 CREATE TABLE word (
   id INTEGER PRIMARY KEY, text TEXT NOT NULL, tier INTEGER NOT NULL, head INTEGER NOT NULL REFERENCES word(id), zipf INTEGER NOT NULL,
-  difficulty INTEGER NOT NULL, field INTEGER NOT NULL, flags INTEGER NOT NULL, sources INTEGER NOT NULL, ipa TEXT, origin TEXT,
-  test INTEGER, leaks INTEGER NOT NULL, near BLOB, against BLOB, misuse BLOB);
+  useful INTEGER NOT NULL, difficulty INTEGER NOT NULL, field INTEGER NOT NULL, flags INTEGER NOT NULL, sources INTEGER NOT NULL, ipa TEXT, origin TEXT,
+  test INTEGER, leaks INTEGER NOT NULL, near BLOB, against BLOB, misuse BLOB, cefr INTEGER NOT NULL);
 CREATE TABLE sense (word INTEGER NOT NULL, ord INTEGER NOT NULL, pos INTEGER NOT NULL, gloss TEXT NOT NULL, labels INTEGER NOT NULL,
   source INTEGER NOT NULL, cluster INTEGER NOT NULL, brief INTEGER NOT NULL, PRIMARY KEY (word, ord)) WITHOUT ROWID;
 CREATE TABLE credit (id INTEGER PRIMARY KEY, text TEXT NOT NULL);
@@ -35,6 +35,8 @@ CREATE TABLE word_root (word INTEGER NOT NULL, root INTEGER NOT NULL, PRIMARY KE
 CREATE TABLE passage (id INTEGER PRIMARY KEY, text TEXT NOT NULL, credit INTEGER NOT NULL, difficulty INTEGER NOT NULL);
 CREATE TABLE gap (passage INTEGER NOT NULL, start INTEGER NOT NULL, length INTEGER NOT NULL, word INTEGER NOT NULL, form INTEGER, PRIMARY KEY (passage, start)) WITHOUT ROWID;
 CREATE TABLE pseudoword (text TEXT PRIMARY KEY) WITHOUT ROWID;
+CREATE TABLE exam (id INTEGER PRIMARY KEY, country TEXT NOT NULL, name TEXT NOT NULL, kind INTEGER NOT NULL, value INTEGER NOT NULL, low INTEGER, high INTEGER,
+  note TEXT NOT NULL, source TEXT NOT NULL);
 """
 INDEXES = """
 CREATE INDEX word_text ON word (text COLLATE NOCASE);
@@ -79,17 +81,12 @@ def old_entry(entries, longest=620):
     return "\n".join(parts[:3])
 
 
-def usefulness(zipf, difficulty, tier):
-    """What to learn first: the words met most often, then, among words too rare to count, those that more people know."""
-    return zipf if zipf > 0 else 0.9 - 0.3 * difficulty - 0.2 * tier
-
-
 WORD = re.compile(r"[^\W\d_]+(?:['’-][^\W\d_]+)*")
 
 
 def shows_use(text, form, fit):
-    """Whether a sentence can be the right one in the test Right use (the same rule is in QuestionMaker.swift)."""
-    return fit >= 0.25 and form != "variant" and len(text) <= 170 and len(WORD.findall(text)) >= 6
+    """Whether a sentence can be the right one in the test Right use. fit: a percentage. The same rule is in QuestionMaker.swift."""
+    return fit >= 10 and form != "variant" and len(text) <= 170 and len(WORD.findall(text)) >= 6
 
 
 def write(path, d, version):
@@ -99,7 +96,7 @@ def write(path, d, version):
     db = sqlite3.connect(path)
     db.executescript("PRAGMA page_size = 4096; PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF;" + SCHEMA)
     heads, head_of = d["heads"], d["head_of"]
-    order = sorted(heads, key=lambda w: (-round(usefulness(d["zipf"][w], d["difficulty"][w], heads[w]), 4), w.lower(), w))
+    order = sorted(heads, key=lambda w: (-round(100 * d["useful"][w]), -round(d["useful"][w], 4), w.lower(), w))
     number = {w: i for i, w in enumerate(order, 1)}
     db.executemany("INSERT INTO source VALUES (?,?,?,?,?,?)", [(s["id"], s["name"], s["licence"], s["home"], s["credit"], s["gives"]) for s in d["sources"] if s["in_app"]])
     db.executemany("INSERT INTO field VALUES (?,?)", list(enumerate(d["field_names"])))
@@ -116,10 +113,12 @@ def write(path, d, version):
             n = len(examples) + 1
             example_number[(w, text)] = n
             near = near if len(near) >= 3 else []  # a gap needs three wrong words
-            if near or len(d["misuse"].get(w, [])) >= 2 and shows_use(text, form, fit):
+            fit = max(0, min(100, round(fit * 100)))
+            # Fill the gap, Right use, or Which meaning: a sentence that belongs to one of three clearly different meanings
+            if near or len(d["misuse"].get(w, [])) >= 2 and shows_use(text, form, fit) or sense is not None and len({s["cluster"] for s in d["senses"][w]}) >= 3:
                 in_context.add(w)
             examples.append((n, number[w], sense, text, start, length, KINDS.index(form) if form else None, WRITTEN_BY.index(source), credit(name),
-                             max(0, min(100, round(fit * 100))), varints([number[c] for c in near])))
+                             fit, varints([number[c] for c in near])))
     words, senses, links, forms = [], [], set(), []
     for w in order:
         near, how = d["near"].get(w, ([], 0))
@@ -127,9 +126,9 @@ def write(path, d, version):
         meanings = d["senses"][w]
         if meanings and set(meanings[0]["tags"]) & {"obsolete", "archaic"}:
             flags |= OLD_FASHIONED
-        words.append((number[w], w, heads[w], number[head_of[w]], round(100 * d["zipf"][w]), round(100 * d["difficulty"][w]), d["field"][w], flags,
+        words.append((number[w], w, heads[w], number[head_of[w]], round(100 * d["zipf"][w]), round(100 * d["useful"][w]), round(100 * d["difficulty"][w]), d["field"][w], flags,
                       d["source_bits"][w], d["ipa"].get(w), d["origin"].get(w), d["test"][w], how, varints([number[c] for c in near]), varints([number[c] for c in d["against"].get(w, [])]),
-                      varints([example_number[c] for c in d["misuse"].get(w, []) if c in example_number])))
+                      varints([example_number[c] for c in d["misuse"].get(w, []) if c in example_number]), d["cefr"].get(w, 0)))
         for i, s in enumerate(meanings):
             labels = sum(1 << KEEP_TAGS.index(t) for t in s["tags"])
             senses.append((number[w], i, POS.index(s["pos"]), s["gloss"], labels, WRITTEN_BY.index(s["src"]), s["cluster"], s["brief"]))
@@ -137,7 +136,7 @@ def write(path, d, version):
                 links |= {(number[w], i, kind, number[o]) for o in others if o != w}
         for kind, texts in d["forms"].get(w, {}).items():
             forms += [(t, number[w], KINDS.index(kind), i) for i, t in enumerate(texts)]
-    db.executemany(f"INSERT INTO word VALUES ({','.join('?' * 16)})", words)
+    db.executemany(f"INSERT INTO word VALUES ({','.join('?' * 18)})", words)
     db.executemany("INSERT INTO sense VALUES (?,?,?,?,?,?,?,?)", senses)
     db.executemany(f"INSERT INTO example VALUES ({','.join('?' * 11)})", examples)
     db.executemany("INSERT INTO link VALUES (?,?,?,?)", sorted(links))
@@ -150,6 +149,7 @@ def write(path, d, version):
         db.executemany("INSERT INTO gap VALUES (?,?,?,?,?)", [(n, start, length, number[w], KINDS.index(form) if form else None) for w, start, length, form in p["gaps"]])
     db.executemany("INSERT INTO credit VALUES (?,?)", [(i, t) for t, i in credits.items()])
     db.executemany("INSERT INTO pseudoword VALUES (?)", [(w,) for w in d["pseudowords"]])
+    db.executemany("INSERT INTO exam VALUES (?,?,?,?,?,?,?,?,?)", [(i, *row) for i, row in enumerate(d["exams"], 1)])
     count = lambda sql: db.execute(sql).fetchone()[0]
     meta = {"version": version, "words": len(words), "families": count("SELECT count(*) FROM word WHERE head = id")}
     for i, name in enumerate(("core", "more", "old")):

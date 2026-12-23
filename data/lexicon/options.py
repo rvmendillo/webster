@@ -9,7 +9,7 @@ import re
 
 import numpy as np
 
-from .text import STOP, tokens
+from .text import FRAME, STOP, tokens
 
 LOW, HIGH = 0.14, 0.44  # how alike a wrong option's definition may be to the right one
 SAME = 0.50  # definitions this alike could both be right
@@ -59,6 +59,12 @@ def own_piece(gloss, w, head_of, forms):
     return next((t for t, _ in own_pieces(gloss, w, head_of, forms)), None)
 
 
+def hidden(brief, w, head_of, forms):
+    """(the words of a definition that a test must hide, how many telling words are left)"""
+    own = {t for t, _ in own_pieces(brief, w, head_of, forms)}
+    return own, len({t for t in tokens(brief) if len(t) > 1 and t not in FRAME and t not in own})
+
+
 def cut_length(gloss, longest=150):
     """How much of a long definition a test shows."""
     if len(gloss) <= 90:
@@ -86,28 +92,35 @@ class Options:
             self.pick(w)
         self.lemmas = collections.defaultdict(set)
         self.named_by = collections.defaultdict(set)  # the words that give this one as a synonym
+        self.opposed_by = collections.defaultdict(set)  # and as an opposite
         for w, all_senses in senses.all.items():
             for s in all_senses:
                 if s["synset"]:
                     self.lemmas[s["synset"]].add(w)
                 for x in s["syns"]:
                     self.named_by[self.word(x)].add(w)
+                for x in s["ants"]:
+                    self.opposed_by[self.word(x)].add(w)
 
     def word(self, spelling):
         return spelling if spelling in self.head_of else self.forms.get(spelling, spelling)
 
     def pick(self, w):
-        """Sets the sense to test, and the piece of its definition that gives the word away, if every definition has one."""
-        best = None
+        """Sets the meaning to test, and the piece of its definition that gives the word away, if there is one.
+
+        That is the main meaning, unless hardly anything is left of its definition without the words that must be hidden, and
+        a meaning close to it or one that people really use has a better definition: never the slime called "mother"."""
+        best, main = None, self.senses.all[w][0] if self.senses.all[w] else None
         for i, s in enumerate(self.senses.all[w][:8]):
             g = s["gloss"]
-            piece = own_piece(g[:cut_length(g)], w, self.head_of, self.forms)
-            words = len(g.split())
-            bad = 2 * bool(set(s["tags"]) & DEAD) + (words == 1 and len(g) < 4) + 3 * g.startswith(("Used ", "used ")) * (words > 25)
-            same_kind = s["pos"] == self.senses.all[w][0]["pos"]
-            key = (bad + (piece is not None) * 1.5 + (not same_kind) * 1.0 + 0.45 * i, i)
-            if best is None or key < best[0]:
-                best = (key, i, piece)
+            brief, words = g[:cut_length(g)], len(g.split())
+            own, left = hidden(brief, w, self.head_of, self.forms)
+            cost = 0.45 * i + 0.3 * (s["pos"] != main["pos"]) + 2 * bool(set(s["tags"]) & DEAD) + (words == 1 and len(g) < 4) + 3 * g.startswith(("Used ", "used ")) * (words > 25)
+            cost += 0 if not own else (2.0, 1.2)[left] if left < 2 else 0.4
+            if s["cluster"] != main["cluster"] and not (s["count"] >= 2 and 3 * s["count"] >= main["count"]):
+                cost += 1.0
+            if best is None or cost < best[0]:
+                best = (cost, i, own_piece(brief, w, self.head_of, self.forms))
         self.sense[w], self.leak[w] = (best[1], best[2]) if best else (None, None)
 
     def related(self, w):
@@ -219,8 +232,9 @@ class Options:
         gap = np.abs(table["difficulty"] - self.difficulty[w])
         picks = np.nonzero((near > 0.08) & (near < 0.34) & (far < 0.22) & (gap < 1.8) & table["clean"] & table["plain"])[0]
         picks = picks[np.argsort(-(near[picks] - 0.06 * gap[picks] + rng.random(len(picks)) * 0.12))][:40]
-        # "undull: not dull" is an opposite of "dull-witted" that no dictionary lists
-        taken = set().union(self.related(w), *(self.related(x) for x in opposites), *(x["ants"] for y in self.related(w) if y in self.head_of for x in self.senses.all[y]))
+        # "undull: not dull" is an opposite of "dull-witted" that no dictionary lists; "to eliminate" is one of "to fail" in another meaning
+        every = {x for x in (self.word(y) for s in self.senses.all[w] for y in s["ants"]) if x in self.head_of} | self.opposed_by[w]
+        taken = set().union(self.related(w), *(self.related(x) for x in {*opposites, *every}), *(x["ants"] for y in self.related(w) if y in self.head_of for x in self.senses.all[y]))
         words, ends, out = {w, *opposites}, self.vectors.of([x["gloss"] for y in opposites for x in self.senses.all[y]]), []
         for row in picks:
             c = table["words"][row]
