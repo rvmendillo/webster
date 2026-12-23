@@ -9,7 +9,7 @@
 | Images fit the shapes and colours | `node scripts/brand-assets.mjs --check` | here |
 | The finished word database: 40 rules on integrity, sets, sentences, options, licences | `python3 data/verify.py` | here, CI |
 | The code that builds it: 75 tests on small made-up inputs | `uv run data/test_lexicon.py` | here, CI |
-| `LacunaKit`: 170 tests, every line and every written function | `swift test … && python3 scripts/coverage-gate.py` | Linux, CI |
+| `LacunaKit`: 171 tests, every line and every written function | `swift test … && python3 scripts/coverage-gate.py` | Linux, CI |
 | The app: compile, unsigned IPA, UI tests on iPhone and iPad | `.github/workflows/ios.yml` | macOS, CI |
 
 The compiler makes a function of every fallback after `??`. Those that cannot occur are counted and printed by the coverage gate, but do not fail it.
