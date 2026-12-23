@@ -1,6 +1,6 @@
 # Story 1.2: The word database
 
-Status: ready-for-dev
+Status: review
 
 Spec Kit feature: `specs/001-word-database/`. OpenSpec change: `add-word-database`.
 

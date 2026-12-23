@@ -1,6 +1,6 @@
 # Story 4.1: Brand
 
-Status: ready-for-dev
+Status: review
 
 Spec Kit feature: `specs/004-ios-app/`. OpenSpec change: `add-ios-app`.
 

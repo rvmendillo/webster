@@ -1,6 +1,6 @@
 # Story 5.2: Documents, IPA and version 1.0.0
 
-Status: ready-for-dev
+Status: in-progress
 
 Spec Kit feature: `specs/004-ios-app/`. OpenSpec change: `add-release-quality`.
 

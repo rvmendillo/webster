@@ -1,6 +1,6 @@
 # Story 2.1: The level model and the level tests
 
-Status: ready-for-dev
+Status: review
 
 Spec Kit feature: `specs/002-level-and-gaps/`. OpenSpec change: `add-level-and-gaps`.
 

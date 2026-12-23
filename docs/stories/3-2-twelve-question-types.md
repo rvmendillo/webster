@@ -1,6 +1,6 @@
 # Story 3.2: Twelve question types
 
-Status: ready-for-dev
+Status: review
 
 Spec Kit feature: `specs/003-study-and-tests/`. OpenSpec change: `add-study-and-tests`.
 

@@ -1,6 +1,6 @@
 # Story 2.2: Families, assumed-known words and Quick Sort
 
-Status: ready-for-dev
+Status: review
 
 Spec Kit feature: `specs/002-level-and-gaps/`. OpenSpec change: `add-level-and-gaps`.
 

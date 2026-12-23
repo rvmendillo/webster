@@ -1,6 +1,6 @@
 # Story 4.2: App shell, onboarding and Today
 
-Status: ready-for-dev
+Status: in-progress
 
 Spec Kit feature: `specs/004-ios-app/`. OpenSpec change: `add-ios-app`.
 

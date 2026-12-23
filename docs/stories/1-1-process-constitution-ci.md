@@ -1,6 +1,6 @@
 # Story 1.1: Process, constitution and CI
 
-Status: in-progress
+Status: review
 
 ## Story
 As the owner, I want the same spec-driven process as `basic_bodice`, so that every change is planned, checked and recorded.

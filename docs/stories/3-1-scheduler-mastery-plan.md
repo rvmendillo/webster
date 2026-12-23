@@ -1,6 +1,6 @@
 # Story 3.1: Scheduler, mastery, plan and forecast
 
-Status: ready-for-dev
+Status: review
 
 Spec Kit feature: `specs/003-study-and-tests/`. OpenSpec change: `add-study-and-tests`.
 
