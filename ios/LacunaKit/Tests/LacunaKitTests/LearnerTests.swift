@@ -43,6 +43,26 @@ final class LearnerTests: XCTestCase {
         XCTAssertEqual(learner.status(of: id), .known)
     }
 
+    func testNothingIsAssumedWhenEveryWordIsChecked() {
+        let strict = settings { $0.checksEveryWord = true }, answers = level(4), easy = lexicon.ids.first { lexicon.isHead($0) && !lexicon.isOffensive($0) && lexicon.difficulty($0) < -5 }!
+        let usual = makeLearner(answers)
+        var learner = makeLearner(answers, settings: strict)
+        XCTAssertEqual(usual.status(of: easy), .assumed)
+        XCTAssertEqual(learner.status(of: easy), .new)
+        let funnel = learner.funnel()
+        XCTAssertEqual([funnel[.assumed], funnel[.claimed]], [0, 0])
+        XCTAssertGreaterThan(funnel.left, usual.funnel().left)
+        XCTAssertTrue(learner.plan(day(0), minutes: 15, seed: 1).checks.isEmpty)
+        // the likely gaps still come first
+        XCTAssertLessThan(learner.belief(learner.gaps()[0]), 0.95)
+        let text = lexicon.text(easy)
+        _ = learner.add(answer(text, .claim, true, day(0), .quickSort))
+        _ = learner.add(answer(text, .meaning, true, day(0)))
+        XCTAssertEqual(learner.status(of: easy), .checking, "saying so proves nothing")
+        _ = learner.add(answer(text, .reverse, true, day(0)))
+        XCTAssertEqual(learner.status(of: easy), .known)
+    }
+
     func testAMistakeMakesAGap() {
         var learner = makeLearner()
         _ = learner.add(answer(word, .meaning, true, day(0)))

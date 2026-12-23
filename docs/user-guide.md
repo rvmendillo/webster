@@ -39,6 +39,7 @@ The share of the dictionary you know, with its range and its history; when you w
 | Mastered means | Meaning; meaning and context; or everything, which adds writing the word |
 | Remember | How sure Lacuna is that you still know a word when it comes back |
 | Core, More, Old | Which sets of words are on your list. Core is the 100% |
+| Check every word | Nothing is assumed. A word leaves your list only after right answers, and *I know it* is no proof. Your list gets much longer: likely gaps come first, words you surely know last. A family still counts as one word, unless the next setting is on too |
 | Study derived words one by one | Makes the list much longer |
 | Ask offensive words too | They are always in the dictionary, but are asked only with this |
 | Reminder | One notification a day |

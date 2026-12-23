@@ -102,6 +102,13 @@ struct SettingsView: View {
                 }
                 .accessibilityIdentifier("tier-\(tier.title)")
             }
+            Toggle(isOn: setting(\.checksEveryWord)) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Check every word")
+                    Text("Nothing is assumed: every word is asked, also those you surely know. Your list gets much longer.").font(.footnote).foregroundStyle(Color.brand(.quiet))
+                }
+            }
+            .accessibilityIdentifier("check-every-word")
             Toggle("Study derived words one by one", isOn: setting(\.includesDerived))
             Toggle("Ask offensive words too", isOn: setting(\.includesOffensive))
         }

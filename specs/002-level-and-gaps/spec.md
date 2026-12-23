@@ -55,7 +55,7 @@ A number of word families says little by itself. I want to see it next to exams 
 - **FR-003**: Results MUST be shown with a 90% range.
 - **FR-004**: The level MUST also learn from the first answer to each word in any other test or session, before that word is taught.
 - **FR-005**: The chance of knowing each word MUST take the subject into account when there are answers in it.
-- **FR-006**: The threshold for assumed words MUST start at 95% and MUST rise when checks show more misses than it allows.
+- **FR-006**: The threshold for assumed words MUST start at 95% and MUST rise when checks show more misses than it allows. With *Check every word* (off by default) no word MUST be assumed known, and a claim MUST NOT count as proof.
 - **FR-007**: The study list MUST hold family heads only, unless derived words are switched on. It is ordered by usefulness.
 - **FR-008**: Today MUST show the funnel: all words, families, known, assumed, left to study.
 - **FR-009**: The result MUST be compared with the levels of the Common European Framework, with exams or school systems of at least eight countries, and with native speakers. Each number MUST name its published source.

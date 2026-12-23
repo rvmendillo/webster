@@ -46,3 +46,10 @@ The Dictionary Audit SHALL ask 50 words drawn evenly from the families of the ch
 #### Scenario: Audit
 - **WHEN** 50 answers are given
 - **THEN** the share known SHALL be shown with a 90% range
+
+### Requirement: Checking every word
+A setting, off by default, SHALL turn off every assumption: a word SHALL leave the list only through right answers or study, and "I know it" SHALL NOT count as proof.
+
+#### Scenario: An easy word
+- **WHEN** *Check every word* is on and the level makes a word nearly certain
+- **THEN** the word SHALL stay on the list until it was answered right in two kinds of question

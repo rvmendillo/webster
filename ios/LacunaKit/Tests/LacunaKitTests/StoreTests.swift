@@ -86,6 +86,7 @@ final class ProgressStoreTests: XCTestCase {
         XCTAssertEqual(settings.bar, .meaning)
         settings.tiers = [.old]
         settings.includesDerived = true
+        settings.checksEveryWord = true
         settings.includesOffensive = true
         settings.retention = 0.85
         settings.reminder = 480

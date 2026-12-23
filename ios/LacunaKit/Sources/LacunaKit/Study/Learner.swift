@@ -60,9 +60,9 @@ public struct Learner: Sendable {
         if skipped.contains(id) { return .skipped }
         let record = records[id]
         if cards[id] != nil { return record?.isMastered(settings.bar, hasContext: lexicon.hasContext(id)) == true ? .mastered : .learning }
-        guard let record else { return level.answers > 0 && level.chance(of: id, in: lexicon) >= threshold.value ? .assumed : .new }
-        if record.isProven(settings.bar, hasContext: lexicon.hasContext(id)) { return .known }
-        if belief(id) >= threshold.value { return record.claim == true ? .claimed : .assumed }
+        guard let record else { return !settings.checksEveryWord && level.answers > 0 && level.chance(of: id, in: lexicon) >= threshold.value ? .assumed : .new }
+        if record.isProven(settings.bar, hasContext: lexicon.hasContext(id), trustsClaims: !settings.checksEveryWord) { return .known }
+        if !settings.checksEveryWord, belief(id) >= threshold.value { return record.claim == true ? .claimed : .assumed }
         return record.claim == true || !record.rightKinds.isEmpty ? .checking : .new
     }
 
@@ -105,10 +105,14 @@ public struct Learner: Sendable {
         return Estimate(total: bank.total, known: inside(level.known), low: inside(level.low), high: inside(level.high))
     }
 
-    /// Words to study, those first that are met most often without being known.
+    /// Words to study, those first that are met most often without being known. Words that are surely known, which are here only when
+    /// every word is checked, come last.
     public func gaps() -> [WordID] {
         lexicon.ids.filter { isStudied($0) && cards[$0] == nil && !status(of: $0).isDone }
-            .map { ($0, lexicon.usefulness($0) + log10(1 - min(0.999, belief($0)))) }
+            .map { id in
+                let belief = belief(id)
+                return (id, lexicon.usefulness(id) + log10(1 - min(0.999, belief)) - (belief >= threshold.value ? 100 : 0))
+            }
             .sorted { ($0.1, $1.0) > ($1.1, $0.0) }.map(\.0)
     }
 

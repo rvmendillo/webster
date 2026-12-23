@@ -21,7 +21,7 @@ A *lacuna* is a gap, a missing part. The app finds the gaps in your vocabulary a
 
 ## Fewer words to study
 - FR7 Word families: a derived word whose meaning follows from its parts is covered by the head of its family. The user can choose to study derived words too.
-- FR8 Assumed known: a word is taken off the list when the level model gives at least 95% that it is known. It is marked as assumed, and each session tests some of these. When too many fail, the threshold rises by itself.
+- FR8 Assumed known: a word is taken off the list when the level model gives at least 95% that it is known. It is marked as assumed, and each session tests some of these. When too many fail, the threshold rises by itself. With the setting *Check every word* nothing is assumed, and "I know it" proves nothing.
 - FR9 Check before teaching: a new word starts with questions. Two right answers of different types take it off the list with no lesson.
 - FR10 The rest, the gaps, are studied with the most useful words first. Words can also be skipped.
 
