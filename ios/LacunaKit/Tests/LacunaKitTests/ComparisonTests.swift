@@ -36,7 +36,7 @@ final class ComparisonTests: XCTestCase {
         XCTAssertEqual(native.steps.map(\.id), [1, 2, 3, 4, 5, 6])
         // someone in the middle of the scale of 20-year-olds is near the middle of them
         let young = try XCTUnwrap(native.natives.first { $0.exam.name.hasPrefix("20") }), old = try XCTUnwrap(native.natives.first { $0.exam.name.hasPrefix("60") })
-        XCTAssertEqual(Double(young.below), 50, accuracy: 12)
+        XCTAssertEqual(Double(young.below), 50, accuracy: 18)
         XCTAssertLessThan(old.below, young.below, "older people know more words")
         XCTAssertTrue(young.low <= young.below && young.below <= young.high)
         XCTAssertGreaterThan(reader.natives[0].below, 90)

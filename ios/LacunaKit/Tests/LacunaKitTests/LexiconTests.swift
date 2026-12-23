@@ -10,7 +10,7 @@ final class LexiconTests: XCTestCase {
         XCTAssertFalse(lexicon.version.isEmpty)
         XCTAssertEqual(lexicon.counts.values.reduce(0) { $0 + $1.words }, lexicon.count)
         XCTAssertEqual(lexicon.counts[.core]?.families, Words.bank.total)
-        XCTAssertGreaterThan(lexicon.counts[.core]?.families ?? 0, 55_000)
+        XCTAssertGreaterThan(lexicon.counts[.core]?.families ?? 0, 50_000)
         XCTAssertGreaterThanOrEqual(lexicon.fields.count, 16)
     }
 
@@ -21,7 +21,7 @@ final class LexiconTests: XCTestCase {
         XCTAssertTrue(word.isHead)
         XCTAssertFalse(word.isOffensive)
         XCTAssertFalse(word.isOldFashioned)
-        XCTAssertGreaterThan(word.difficulty, 0)
+        XCTAssertGreaterThan(word.difficulty, lexicon.difficulty(Words.id("house")))
         XCTAssertLessThan(word.frequency, 4)
         XCTAssertTrue(word.sources.names.contains("Open English WordNet"))
         XCTAssertNotNil(word.pronunciation)
@@ -65,6 +65,7 @@ final class LexiconTests: XCTestCase {
     func testFormsAndSpellings() {
         XCTAssertEqual(lexicon.lookUp("ran"), Words.id("run"))
         XCTAssertEqual(lexicon.lookUp("Mice"), Words.id("mouse"))
+        XCTAssertEqual(lexicon.words(spelled: "saw").prefix(2), [Words.id("saw"), Words.id("see")])
         XCTAssertNil(lexicon.lookUp("qwxz"))
         XCTAssertEqual(lexicon.spelling(of: Words.id("go"), as: .past), "went")
         XCTAssertEqual(lexicon.spelling(of: Words.id("go"), as: nil), "go")

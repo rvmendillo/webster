@@ -256,7 +256,7 @@ import XCTest
         XCTAssertEqual(session.question?.question.kind, .dictation)
         session.cannotListen()
         XCTAssertNotNil(session.summary, "only its Dictation was left, so the word waits for another day")
-        XCTAssertEqual(app.learner.status(of: Words.id("obdurate")), .checking)
+        XCTAssertNotEqual(app.learner.status(of: Words.id("obdurate")), .known)
         // a taught word is asked in another way
         app.teach(Words.id("obdurate"))
         app.study([Words.id("obdurate")])

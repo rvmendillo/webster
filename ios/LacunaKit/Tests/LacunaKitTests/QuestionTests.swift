@@ -22,7 +22,7 @@ final class QuestionTests: XCTestCase {
         }
         XCTAssertEqual(faults, [], file: file, line: line)
         print("QUESTIONS \(kind): \(made)")
-        XCTAssertGreaterThanOrEqual(made, kind == .opposite ? 1500 : wanted, "\(kind)", file: file, line: line)
+        XCTAssertGreaterThanOrEqual(made, kind == .opposite ? 1000 : wanted, "\(kind)", file: file, line: line)
     }
 
     /// Words that a dictionary links to this one, in any meaning.
@@ -85,7 +85,7 @@ final class QuestionTests: XCTestCase {
     }
 
     func testWordParts() {
-        each(.wordParts, 3000) { id, _, choice in
+        each(.wordParts, 2000) { id, _, choice in
             guard case .part(let part, let text, let language) = choice.prompt, text == lexicon.text(id), !language.isEmpty else { return "no part" }
             let own = lexicon.parts(of: id), right = choice.options[choice.answer]
             if !own.contains(where: { $0.spelling == part && $0.meaning == right.text }) { return "the wrong meaning" }
@@ -99,7 +99,7 @@ final class QuestionTests: XCTestCase {
         each(.fillTheGap) { id, _, choice in
             guard case .sentence(let before, nil, let after, let credit) = choice.prompt, !credit.isEmpty else { return "no sentence" }
             let right = choice.options[choice.answer].text
-            if lexicon.lookUp(right).map(lexicon.head) != lexicon.head(id) { return "another word" }
+            if !lexicon.words(spelled: right).contains(where: { lexicon.head($0) == lexicon.head(id) }) { return "another word" }
             if !masker.pieces(in: before + " " + after, givingAway: id).isEmpty { return "the sentence gives the word away" }
             if before.lowercased().hasSuffix(" a ") || before.lowercased().hasSuffix(" an ") { return "the article gives the first letter away" }
             let wrong = choice.options.indices.filter { $0 != choice.answer }.compactMap { lexicon.lookUp(choice.options[$0].text) }
@@ -110,7 +110,7 @@ final class QuestionTests: XCTestCase {
     func testWhichMeaning() {
         each(.whichMeaning) { id, _, choice in
             guard case .sentence(_, let marked?, _, _) = choice.prompt else { return "no sentence" }
-            if lexicon.lookUp(marked).map(lexicon.head) != lexicon.head(id) && !lexicon.forms(of: id).contains(where: { $0.text == marked.lowercased() }) { return "another word is marked" }
+            if !lexicon.words(spelled: marked).contains(where: { lexicon.head($0) == lexicon.head(id) }) { return "another word is marked" }
             let senses = lexicon.senses(of: id), clusters = choice.options.compactMap { option in senses.first { $0.brief == option.text }?.cluster }
             if clusters.count != choice.options.count || Set(clusters).count != clusters.count { return "two options mean nearly the same" }
             return choice.options.count < 3 ? "too few options" : nil

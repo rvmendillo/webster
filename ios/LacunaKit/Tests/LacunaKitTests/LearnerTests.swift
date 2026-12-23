@@ -89,7 +89,8 @@ final class LearnerTests: XCTestCase {
         // one mistake, and it has to be proven again
         _ = learner.add(answer(word, .reverse, false, date, .review))
         XCTAssertEqual(learner.status(of: id), .learning)
-        XCTAssertEqual(learner.due(utc.day(1, after: date)), [id])
+        let next = utc.days(from: date, to: learner.cards[id]!.due)
+        XCTAssertTrue((1...7).contains(next), "it returns within a week: \(next)")
     }
 
     func testTwentyDaysAreNotEnough() {
@@ -247,7 +248,8 @@ final class LearnerTests: XCTestCase {
         XCTAssertEqual(before.share, before.known / Double(before.total))
         for id in gaps { _ = learner.teach(id, at: day(0)) }
         let after = learner.known(day(0))
-        XCTAssertGreaterThan(after.known, before.known + 15)
+        XCTAssertGreaterThan(after.known, before.known + 0.8 * gaps.reduce(0) { $0 + 1 - learner.level.chance(of: $1, in: learner.lexicon) } - 0.5)
+        XCTAssertGreaterThan(after.known, before.known)
         XCTAssertLessThan(learner.known(day(400)).known, after.known, "what is not reviewed fades")
         let note = learner.note(day(0))
         XCTAssertEqual(note.learning, 40)

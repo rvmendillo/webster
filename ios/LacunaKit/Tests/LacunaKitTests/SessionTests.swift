@@ -126,7 +126,7 @@ final class SessionTests: XCTestCase {
     }
 
     func testReviewsComeBeforeNewWords() {
-        let many = makeLearner(cards: cards(lexicon.ids.lazy.filter { self.lexicon.isHead($0) && self.lexicon.tier($0) == .core }.prefix(400)))
+        let many = makeLearner(cards: cards(lexicon.ids.lazy.filter { self.lexicon.isHead($0) && self.lexicon.tier($0) == .core && !self.lexicon.isOffensive($0) }.prefix(400)))
         let plan = many.plan(day(0), minutes: 10, seed: 1)
         XCTAssertEqual(plan.new, [])
         XCTAssertEqual(plan.reviews.count + plan.waiting, 400)
