@@ -1,0 +1,58 @@
+# The iOS app on macOS: compile, an unsigned IPA, and UI tests on iPhone and iPad.
+# No signing secrets: the owner signs the IPA when installing it (docs/install.md).
+name: iOS
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['ios/**', 'data/lexicon.sqlite.xz', '.github/workflows/ios.yml']
+  pull_request:
+    branches: [main]
+    paths: ['ios/**', 'data/lexicon.sqlite.xz', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # Standard Intel runner, as in basic_bodice; the newest Xcode 26 on it is chosen below.
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    steps:
+      # Actions are pinned to commit SHAs (OWASP A08): a moved tag cannot change what runs.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Newest Xcode 26
+        run: |
+          x=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          echo "DEVELOPER_DIR=$x/Contents/Developer" >> "$GITHUB_ENV"
+      - run: xcodebuild -version && swift --version
+      - name: Unpack the words and make the project
+        run: brew install xcodegen && { test -f data/lexicon.sqlite.xz && ios/bootstrap.sh || { touch ios/Lacuna/Resources/lexicon.sqlite; cd ios && xcodegen generate; }; }
+      - name: Archive (unsigned)
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -project Lacuna.xcodeproj -scheme Lacuna -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Lacuna.xcarchive" CODE_SIGNING_ALLOWED=NO archive > "$RUNNER_TEMP/archive.log" 2>&1 \
+            || { grep -E "error:|warning:" "$RUNNER_TEMP/archive.log" | sort -u | head -80; tail -5 "$RUNNER_TEMP/archive.log"; exit 1; }
+      - name: Compile the UI tests
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -project Lacuna.xcodeproj -scheme Lacuna -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build-for-testing > "$RUNNER_TEMP/tests.log" 2>&1 \
+            || { grep -E "error:|warning:" "$RUNNER_TEMP/tests.log" | sort -u | head -80; tail -5 "$RUNNER_TEMP/tests.log"; exit 1; }
+      - name: Package the IPA
+        run: |
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$RUNNER_TEMP/Lacuna.xcarchive/Products/Applications/Lacuna.app" "$RUNNER_TEMP/ipa/Payload/"
+          cd "$RUNNER_TEMP/ipa" && zip -qry Lacuna.ipa Payload && ls -la Lacuna.ipa
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Lacuna-unsigned-ipa
+          path: ${{ runner.temp }}/ipa/Lacuna.ipa
+          if-no-files-found: error
