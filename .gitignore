@@ -1,0 +1,25 @@
+# macOS
+.DS_Store
+
+# Xcode and Swift
+ios/*.xcodeproj
+ios/build/
+.build/
+.swiftpm/
+DerivedData/
+*.xcresult
+*.ipa
+
+# Word database: built from data/lexicon.sqlite.xz
+ios/Lacuna/Resources/lexicon.sqlite
+
+# Python and Node
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+
+# Local data and secrets
+data/cache/
+.env
+*.key
