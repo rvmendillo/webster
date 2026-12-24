@@ -80,7 +80,7 @@ struct Driver {
         }
         see("verdict")
         tap("next")
-        let isGone = element("verdict").waitForNonExistence(withTimeout: 10)
+        let isGone = element("verdict").waitForNonExistence(timeout: 10)
         if !isGone { explain("the answered question") }
         XCTAssertTrue(isGone, "the answered question stays on the screen")
         return isGone
