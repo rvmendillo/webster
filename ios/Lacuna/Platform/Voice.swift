@@ -3,8 +3,13 @@ import LacunaKit
 
 /// Says a word with the best English voice on the device.
 @MainActor
-final class Voice: Speaker {
+final class Voice: NSObject, Speaker, AVSpeechSynthesizerDelegate {
     private let synthesizer = AVSpeechSynthesizer()
+
+    override init() {
+        super.init()
+        synthesizer.delegate = self
+    }
 
     func say(_ text: String) {
         synthesizer.stopSpeaking(at: .immediate)
@@ -17,6 +22,14 @@ final class Voice: Speaker {
     }
 
     func stop() { synthesizer.stopSpeaking(at: .immediate) }
+
+    /// Music that was turned down for the word comes back.
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        Task { @MainActor in
+            guard !self.synthesizer.isSpeaking else { return }
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+    }
 
     /// American English, as the spellings and the pronunciations are. A downloaded voice sounds better than the built-in one.
     private static var voice: AVSpeechSynthesisVoice? {

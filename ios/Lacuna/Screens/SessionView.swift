@@ -45,7 +45,6 @@ struct Stage<Content: View>: View {
 /// A study session.
 struct SessionView: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.scenePhase) private var phase
     @State private var session: SessionModel
     let app: AppModel
 
@@ -67,18 +66,11 @@ struct SessionView: View {
             }
         }
         .environment(app)
-        .onChange(of: phase) { session.question?.isActive(phase == .active) }
     }
 }
 
 extension SessionModel {
-    var question: QuestionModel? { if case .question(let question) = screen { question } else { nil } }
     var isOver: Bool { if case .summary = screen { true } else { false } }
-}
-
-extension QuestionModel {
-    /// Time in the background does not count.
-    func isActive(_ isActive: Bool) { if isActive { resume() } else { pause() } }
 }
 
 /// The lesson of a new word: its page, and a button to go on.

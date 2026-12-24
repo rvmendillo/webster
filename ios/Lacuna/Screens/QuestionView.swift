@@ -10,6 +10,7 @@ struct QuestionView: View {
     var cannotListen: (() -> Void)?
     let next: () -> Void
     @AccessibilityFocusState private var isOnVerdict: Bool
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         ScrollView {
@@ -38,6 +39,7 @@ struct QuestionView: View {
         }
         .sensoryFeedback(trigger: question.isAnswered) { _, _ in question.state == .answered(isRight: true) ? .success : .warning }
         .onChange(of: question.isAnswered) { isOnVerdict = true }
+        .onChange(of: phase) { if phase == .active { question.resume() } else { question.pause() } } // time in the background does not count
     }
 
     @ViewBuilder private var feedback: some View {
