@@ -126,6 +126,7 @@ public final class TestModel {
         switch test {
         case .audit:
             let picker = WordPicker(lexicon, offensive: settings.includesOffensive)
+            // no word is excluded, or the sample would not stand for the whole
             for id in picker.sample(count * 2, &random) where out.count < count { add(id, [.meaning, .reverse, .recall]) }
         case .field:
             let picker = WordPicker(lexicon, tiers: settings.tiers, field: field, offensive: settings.includesOffensive)
@@ -151,9 +152,11 @@ public final class TestModel {
                 return out
             }
             let picker = WordPicker(lexicon, tiers: settings.tiers, offensive: settings.includesOffensive)
-            for _ in 0..<count * 200 where out.count < count {
+            for attempt in 0..<count * 200 where out.count < count {
                 let near = learner.level.ability + Double.random(in: -1.5...1.5, using: &random)
-                let id = words == .all ? picker.sample(1, &random).first : picker.word(near: near, &random, where: { !used.contains($0) })
+                // words that were never asked come first, so that in time every word is
+                let isFree = { (id: WordID) in !used.contains(id) && (attempt >= count * 100 || learner.records[id] == nil) }
+                let id = words == .all ? picker.sample(1, &random, where: isFree).first : picker.word(near: near, &random, where: isFree)
                 if let id { add(id, [kind]) }
             }
         }
@@ -177,7 +180,7 @@ extension Learner {
     /// Subjects with enough words for a test, from A to Z.
     public func subjects(_ bank: WordBank) -> [Subject] {
         var counts = Array(repeating: 0, count: lexicon.fields.count)
-        for id in lexicon.ids where lexicon.isHead(id) && lexicon.tier(id) == .core && lexicon.hasKnownField(id) { counts[lexicon.field(id)] += 1 }
+        for id in lexicon.ids where lexicon.isHead(id) && lexicon.hasKnownField(id) { counts[lexicon.field(id)] += 1 }
         return counts.indices.filter { counts[$0] >= Self.fewestWordsOfSubject }
             .map { Subject(id: $0, name: lexicon.fields[$0], words: counts[$0], share: level.share(ofField: $0, in: bank)) }.sorted { $0.name < $1.name }
     }

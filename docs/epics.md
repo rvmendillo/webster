@@ -31,7 +31,7 @@ As a learner, I want every word of the dictionary with its meanings, sentences a
 
 ## Epic 2: Know my level
 ### 2.1 The level model and the level tests
-As a learner, I want a short test that tells me how many words I know, with its margin of error, so that I start from the truth.
+As a learner, I want a test at my own level that tells me how many words I know, with its margin of error, so that I start from the truth.
 ### 2.2 Families, assumed-known words and Quick Sort
 As a learner, I want known words taken off my list safely, so that I study only my gaps.
 

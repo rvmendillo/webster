@@ -49,6 +49,17 @@ jobs:
       - run: swift --version && sudo apt-get install -y --no-install-recommends libsqlite3-dev
       - name: Unpack the word database
         run: ios/bootstrap.sh --no-project
-      - run: swift test --package-path ios/LacunaKit --enable-code-coverage
+      - run: swift test --package-path ios/LacunaKit --enable-code-coverage --skip LevelSimulationTests # the next job runs these
       - name: Every line and function is covered
         run: python3 scripts/coverage-gate.py
+
+  simulation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: swift --version && sudo apt-get install -y --no-install-recommends libsqlite3-dev
+      - name: Unpack the word database
+        run: ios/bootstrap.sh --no-project
+      # optimized, because three thousand simulated learners take too long in a debug build
+      - run: swift test --package-path ios/LacunaKit -c release -Xswiftc -enable-testing --filter LevelSimulationTests

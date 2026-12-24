@@ -28,6 +28,10 @@ public final class ProgressModel {
 
     public struct Page: Equatable, Sendable {
         public let known: Estimate
+        /// The level from 0 to 100, over the whole dictionary.
+        public let grade: Int
+        /// Families that were asked about, and those that right answers proved.
+        public let tested: Int, proven: Int
         /// Nil until a test said something about the level.
         public let comparison: Comparison?
         public let letters: [Letter]
@@ -68,7 +72,7 @@ extension Learner {
         }
         let note = note(now), choices = Set(Settings.minuteChoices.filter { $0 >= 10 } + [settings.minutes]).sorted()
         return ProgressModel.Page(
-            known: known(now), comparison: comparison(),
+            known: known(now), grade: grade(now), tested: testedFamilies, proven: provenFamilies, comparison: comparison(),
             letters: words.keys.sorted().map { .init(id: $0, words: words[$0] ?? 0, done: done[$0] ?? 0) },
             subjects: subjects(bank),
             scores: Kind.allCases.compactMap { kind in scores[kind].map { .init(kind: kind, score: $0) } },

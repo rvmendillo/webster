@@ -18,9 +18,9 @@ struct OnboardingView: View {
             Group {
                 switch model.page {
                 case .idea:
-                    page("Every word, once.", "A big dictionary has more than fifty thousand word families. You know many of them already. Lacuna finds the ones you do not know, and teaches you only those.") { Lockup() }
+                    page("Every word, once.", "A big dictionary has more than eighty thousand word families. You know many of them already. Lacuna finds the ones you do not know, and teaches you only those.") { Lockup() }
                 case .gaps:
-                    page("First, find the gaps.", "Tap the words you know. Some of them are made up, so that the result is honest. Words you surely know leave your list at once, and Lacuna checks a few of them now and then.") { picture("rectangle.dashed") }
+                    page("First, find the gaps.", "The Level test asks real questions that follow your answers, from all the words there are. Words you surely know leave your list at once, and Lacuna checks a few of them now and then.") { picture("rectangle.dashed") }
                 case .mastery:
                     page("Then fill them.", "A word is mastered when you still know it three weeks after you learned it. Each word comes back just before you would forget it.") { picture("star.fill") }
                 case .minutes: rules
@@ -47,6 +47,7 @@ struct OnboardingView: View {
             VStack(spacing: 6) {
                 Text(test.place).font(.subheadline).foregroundStyle(Color.brand(.quiet))
                 GapBar(value: test.progress, label: "Done")
+                if let level = test.level { LiveLevel(level: level) }
             }
             .padding(.horizontal)
         }

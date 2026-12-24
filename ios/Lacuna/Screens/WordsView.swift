@@ -108,7 +108,7 @@ extension Tier {
 
     var explanation: String {
         switch self {
-        case .core: "The words of today's dictionaries. This is the 100% that Lacuna counts to."
+        case .core: "The words of today's dictionaries."
         case .more: "Words of other dictionaries that people use."
         case .old: "Words that only Webster's dictionary of 1913 has."
         }

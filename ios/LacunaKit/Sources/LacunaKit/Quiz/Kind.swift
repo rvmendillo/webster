@@ -40,6 +40,9 @@ public enum Kind: Int, CaseIterable, Codable, Sendable {
         }
     }
 
+    /// Whether the first answer to such a question says if the word is known. The other kinds ask for more than its meaning.
+    var showsLevel: Bool { skill == .meaning || self == .fillTheGap }
+
     public var isTyped: Bool { self == .recall || self == .dictation }
 
     /// The chance to be right without knowing the word. Most people who do not know say so.

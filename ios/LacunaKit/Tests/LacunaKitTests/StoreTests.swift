@@ -65,7 +65,7 @@ final class ProgressStoreTests: XCTestCase {
         XCTAssertEqual(try store.marks(), [:])
         XCTAssertNil(try store.session())
         let settings = try store.progress().settings
-        XCTAssertEqual([settings.minutes, settings.bar.rawValue, settings.tiers.count], [240, 0, 2])
+        XCTAssertEqual([settings.minutes, settings.bar.rawValue, settings.tiers.count], [240, 0, 3])
     }
 
     func testAFileOfSomethingElseIsNotTouched() throws {
@@ -82,7 +82,7 @@ final class ProgressStoreTests: XCTestCase {
 
     func testSettings() throws {
         var settings = Settings()
-        XCTAssertEqual(settings.tiers, [.core, .more])
+        XCTAssertEqual(settings.tiers, Set(Tier.allCases))
         XCTAssertEqual(settings.bar, .meaning)
         settings.tiers = [.old]
         settings.includesDerived = true
@@ -159,5 +159,26 @@ final class BackupTests: XCTestCase {
         for name in names { try Data().write(to: folder.appendingPathComponent(name)) }
         try Backup.removeOldCopies(in: folder)
         XCTAssertEqual(Set(try FileManager.default.contentsOfDirectory(atPath: folder.path)), Set(names.dropFirst(2)), "seven of ours, and nothing else is touched")
+    }
+
+    /// A file from before the level counted every word: nothing is lost, but its days are not drawn on the new scale.
+    func testAnOlderFileMovesToTheNewScale() throws {
+        let url = temporaryFolder().appendingPathComponent("old.sqlite")
+        let old = try Database(path: url.path, mode: .readWrite)
+        try old.execute(ProgressStore.schema.replacing(",\n  scale INTEGER NOT NULL DEFAULT 1", with: "") + "PRAGMA application_id = \(ProgressStore.application); PRAGMA user_version = 1")
+        try old.run("INSERT INTO day VALUES (?,1,1,1,0,0)", .date(day(0, hour: 0)))
+        try old.run("INSERT INTO setting VALUES ('settings', '{\"minutes\":30,\"tiers\":[0,1]}')")
+        old.close()
+        for _ in 0..<2 {
+            let store = try ProgressStore(url: url)
+            XCTAssertEqual(try store.progress().settings.tiers, Set(Tier.allCases))
+            XCTAssertEqual(try store.progress().settings.minutes, 30)
+            XCTAssertEqual(try store.days(), [])
+            XCTAssertEqual(try store.database.first("SELECT count(*) FROM day") { $0.int(0) }, 1, "kept")
+            store.close()
+        }
+        let store = try ProgressStore(url: url), note = DayNote(day: day(1, hour: 0), known: 5, low: 4, high: 6, mastered: 1, learning: 2)
+        try store.save([.day(note)])
+        XCTAssertEqual(try store.days(), [note])
     }
 }

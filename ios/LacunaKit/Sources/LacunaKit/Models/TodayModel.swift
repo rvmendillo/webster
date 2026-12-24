@@ -8,7 +8,9 @@ public struct Today: Equatable, Sendable {
     public let button: String
     /// What the button leads to.
     public let plan: String
-    /// The share of the dictionary that is known, with its range.
+    /// "Level 41 of 100", counted over the whole dictionary.
+    public let level: String
+    /// The number of families that are known, with its range.
     public let known: String
     public let knownRange: String
     public let finish: String
@@ -20,13 +22,14 @@ public struct Today: Equatable, Sendable {
         case (let session?, _):
             (action, button, self.plan) = (.goOn, "Continue", "\(count(session.steps.count, "step")) left")
         case (nil, false):
-            (action, button, self.plan) = (.takeLevelTest, "Take the Level test", "About 2 minutes. It finds the words you know, so that you never study them.")
+            (action, button, self.plan) = (.takeLevelTest, "Take the Level test", "About 10 minutes. It finds the words you know, so that you never study them.")
         case (nil, true) where plan.isEmpty:
             (action, button, self.plan) = (.nothing, "Nothing to do today", "Come back tomorrow, or take a test.")
         case (nil, true):
             let waiting = plan.waiting > 0 ? ". \(count(plan.waiting, "review")) will wait" : ""
             (action, button, self.plan) = (.start, "Start", "\(parts.joined(separator: ", ")): about \(count(plan.minutes, "minute"))\(waiting)")
         }
+        level = "Level \(overview.grade) of 100"
         known = "\(number(about(overview.known.known))) of \(number(overview.known.total))"
         knownRange = "between \(number(about(overview.known.low))) and \(number(about(overview.known.high)))"
         finish = overview.forecast.wording(now, calendar: calendar) + (overview.isForecastEarly ? " This becomes more exact after a week of use." : "")

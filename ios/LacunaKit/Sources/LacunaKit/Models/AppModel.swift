@@ -66,6 +66,8 @@ public struct Overview: Equatable, Sendable {
     public let date: Date
     public let edition: Int
     public let known: Estimate
+    /// The level from 0 to 100, over the whole dictionary.
+    public let grade: Int
     public let funnel: Funnel
     public let plan: Plan
     public let forecast: Forecast
@@ -78,7 +80,7 @@ public struct Overview: Equatable, Sendable {
 extension Learner {
     public func overview(_ now: Date) -> Overview {
         let today = calendar.startOfDay(for: now)
-        return Overview(date: now, edition: edition, known: known(now), funnel: funnel(), plan: plan(now, seed: UInt64(max(0, today.timeIntervalSince1970))), forecast: forecast(now),
+        return Overview(date: now, edition: edition, known: known(now), grade: grade(now), funnel: funnel(), plan: plan(now, seed: UInt64(max(0, today.timeIntervalSince1970))), forecast: forecast(now),
                         isForecastEarly: isForecastEarly, streak: streak(now), answersToday: days[today] ?? 0)
     }
 }

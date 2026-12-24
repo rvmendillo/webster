@@ -36,7 +36,9 @@ A Bayesian level model on a small grid turns answers into a chance of knowing ea
 
 **Pages.** A page holds ten real words and two made-up ones. For each real word an ability is drawn from what is known so far, each as often as it is likely, and a word of that difficulty is taken: there an answer says the most. The first page is therefore broad and the later ones narrow. Eight pages of twelve were chosen by trying ten shapes on 600 simulated learners each: fewer pages miss the target, more add little.
 
-**Questions about meaning.** The Full test asks 20 of the tapped words, the hardest first. They mostly help people who tap too freely.
+**Questions.** The Complete and the Deep test ask questions after two pages. The kinds take turns: meaning, a gap in a sentence, reverse, a gap, synonym or opposite, a gap. A word that cannot be asked one way is asked another way. The difficulty is drawn as for the pages. Between the fewest and the most questions (40 and 70, or 80 and 150) the test stops when the range is 4.5% to each side (3.5% in the Deep test).
+
+**The scale.** The word bank holds the families of all sets. The level is the share known in whole percents, 99 at most, and 100 when each family is proven or mastered. A word that is written from its meaning counts as known by meaning, because about 1% of the families can be asked in no other way.
 
 **The easy end of the scale.** Word difficulty comes from native speakers, and nearly all of them know every common word. For learners the common words are spread out by frequency, 2.4 steps of the scale for each step of frequency.
 

@@ -6,14 +6,16 @@
 
 ## User Scenarios & Testing
 
-### User Story 1 - A short test tells me how many words I know (Priority: P1)
-On eight pages of twelve words I tap those I know. After about two minutes I see how many word families I know, with a range.
+### User Story 1 - A test at my level tells me how many words I know (Priority: P1)
+I answer real questions, one at a time. Each fits my answers so far, and I see my level move. At the end I see my level of all words from 0 to 100, with a range. When I have no time, I only tap the words I know.
 
-**Independent Test**: 1,000 simulated learners take the test, in both lengths; their true counts are compared with the result.
+**Independent Test**: 1,000 simulated learners take the test, in every length; their true counts are compared with the result.
 
-1. **Given** a new user, **When** I finish the Short test, **Then** I see how many of the word families I know, the range, and what that leaves to study.
+1. **Given** a new user, **When** I finish the Complete test, **Then** I see my level, how many of all word families I know, the range, and what that leaves to study.
 2. **Given** I tap a made-up word, **When** the test ends, **Then** my estimate is lower than if I had not, and the result says why.
-3. **Given** I want it more exact, **When** I choose the Full test, or go on after a Short one, **Then** I am asked what 20 of the words I tapped mean, the hardest first.
+3. **Given** I want it more exact, **When** I choose the Deep test, or go on after a Quick one, **Then** I am asked more questions.
+5. **Given** I answer right, **When** the next question comes, **Then** it is about a harder word than after a wrong answer, on the whole.
+6. **Given** every family was proven by right answers, **Then** my level is 100. **Given** one is missing or only claimed, **Then** it is 99.
 4. **Given** I took a test before, **When** I take another, **Then** it starts from what is known already and asks other words.
 
 ### User Story 2 - Known words leave my list safely (Priority: P1)
@@ -50,8 +52,10 @@ A number of word families says little by itself. I want to see it next to exams 
 - Words added later (another set switched on) use the same level.
 
 ## Requirements
-- **FR-001**: The Short Level test MUST show eight pages of twelve words, two of them made up, and MUST ask nothing but which words are known. The Full test MUST add 20 questions about the meaning of tapped words, the hardest first.
-- **FR-002**: The words of each page MUST be as hard as the level is likely to be after the pages before.
+- **FR-001**: The Complete Level test MUST show two pages of twelve words, two of them made up, and then ask up to 70 questions, half of them about a word in a sentence. The Deep test MUST do the same with up to 150. The Quick test MUST show eight pages and ask nothing but which words are known.
+- **FR-002**: Each word MUST be as hard as the level is likely to be after the answers before. The level so far MUST be on the screen while questions are asked.
+- **FR-011**: The level MUST go from 0 to 100 and count every family of every set. Only proof of all of them by right answers MUST give 100.
+- **FR-012**: Every family MUST be possible to ask, and tests MUST prefer words that were never asked.
 - **FR-003**: Results MUST be shown with a 90% range.
 - **FR-004**: The level MUST also learn from the first answer to each word in any other test or session, before that word is taught.
 - **FR-005**: The chance of knowing each word MUST take the subject into account when there are answers in it.
@@ -62,7 +66,7 @@ A number of word families says little by itself. I want to see it next to exams 
 - **FR-010**: The comparison MUST say that it is about vocabulary only.
 
 ## Success Criteria
-- **SC-001**: Over 1,000 simulated learners, the median error is 3% of the Core families or less, for the Short and for the Full test.
+- **SC-001**: Over 1,000 simulated learners, the median error is 3% of all families or less, for every length.
 - **SC-002**: The 90% range holds the truth for at least 85% of them.
 - **SC-003**: At most 5% of assumed words are wrong.
 - **SC-004**: Choosing the words of the next page takes under 100 ms.

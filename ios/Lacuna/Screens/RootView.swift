@@ -22,7 +22,15 @@ struct RootView: View {
         }
         .onGeometryChange(for: Bool.self) { $0.size.width > max($0.size.height, 640) } action: { isWide = $0 }
         .environment(\.isWide, isWide)
-        .task { await opening.open() }
+        .task {
+            #if UITESTS
+            let start = ContinuousClock.now
+            await opening.open()
+            print("OPENED in \(ContinuousClock.now - start)")
+            #else
+            await opening.open()
+            #endif
+        }
     }
 }
 

@@ -73,10 +73,13 @@ public struct WordRecord: Equatable, Sendable {
         }
         right += 1
         rightKinds.insert(answer.kind)
-        if let first = passed[skill] {
-            if calendar.days(from: first, to: answer.date) >= Self.proofDays { held.insert(skill) }
-        } else {
-            passed[skill] = answer.date
+        // who writes a word from its meaning knows the meaning; a few words can be asked in no other way
+        for skill in answer.kind == .recall ? [.recall, .meaning] : [skill] {
+            if let first = passed[skill] {
+                if calendar.days(from: first, to: answer.date) >= Self.proofDays { held.insert(skill) }
+            } else {
+                passed[skill] = answer.date
+            }
         }
     }
 

@@ -2,18 +2,36 @@ import Foundation
 
 /// The Level test.
 ///
-/// First come pages of words, on which the user taps those they know. Some words are made up, to see how easily "I know it" is said. The
-/// words of a page are as hard as the level is likely to be, where an answer says the most. The Short test ends there. The Full test goes on
-/// to ask what some of the tapped words mean, the hardest first, because there "I know it" is least sure.
+/// It draws from every word family there is, old and rare ones too. First come pages of words, on which the user taps those they know. Some
+/// words are made up, to see how easily "I know it" is said. The Quick test ends after eight pages. The Complete test has two, only to find
+/// where to begin, and then asks real questions one at a time: what a word means, which word fits a sentence. After each answer the level is
+/// worked out again, and the next word is as hard as the level is likely to be, where an answer says the most. It ends when the level is
+/// known well enough.
 public struct LevelTest: Sendable {
     public enum Length: String, CaseIterable, Identifiable, Sendable {
-        case short, full
+        case full, deep, short
 
         public var id: String { rawValue }
-        public var title: String { self == .short ? "Short" : "Full" }
-        public var summary: String {
-            self == .short ? "Tap the words you know. About 2 minutes." : "The same, then \(LevelTest.checks) questions about meaning. About 5 minutes, and a little more exact."
+        public var title: String {
+            switch self {
+            case .full: "Complete"
+            case .deep: "Deep"
+            case .short: "Quick"
+            }
         }
+        public var summary: String {
+            switch self {
+            case .full: "Real questions, one at a time. Each answer decides the next one. About 10 minutes."
+            case .deep: "The same with up to \(most) questions, for a narrower range. About 25 minutes."
+            case .short: "Only tap the words you know. About 2 minutes."
+            }
+        }
+        public var pages: Int { self == .short ? 8 : 2 }
+        /// The test asks at least and at most so many questions, and stops between them when the range is narrow enough.
+        public var fewest: Int { self == .deep ? 80 : 40 }
+        public var most: Int { self == .deep ? 150 : 70 }
+        /// The range to each side at which the questions stop, as a share of the dictionary.
+        var goal: Double { self == .deep ? 0.035 : 0.045 }
     }
 
     public struct Entry: Equatable, Sendable {
@@ -24,35 +42,41 @@ public struct LevelTest: Sendable {
 
     public enum Step: Equatable, Sendable {
         case page([Entry])
-        /// Asks for the meaning of a word that was tapped.
-        case check(WordID)
+        case question(WordID, Kind)
     }
 
-    public static let size = 12, madeUp = 2, pages = 8, checks = 20
-    /// A right answer by luck: one in four, but most people who do not know choose "I don't know".
-    static let luck = 0.3
+    public static let size = 12, madeUp = 2
+    /// Half of the questions are about the word alone and half about a sentence. A word that cannot be asked one way is asked another way.
+    static let mix: [[Kind]] = [[.meaning], [.fillTheGap], [.reverse], [.fillTheGap], [.synonym, .opposite], [.fillTheGap]]
+    static let kinds: [Kind] = [.meaning, .reverse, .synonym, .opposite, .fillTheGap]
 
     public private(set) var model: LevelModel
+    /// The level after the last answer.
+    public private(set) var level: Level
     /// What is on the screen. Nil when the test is over.
     public private(set) var step: Step?
-    public private(set) var pagesDone = 0, checksDone = 0, checksPassed = 0
+    public private(set) var pagesDone = 0
     public private(set) var madeUpClaimed = 0, madeUpAsked = 0
-    /// Words whose meaning is still to be asked.
-    public private(set) var waiting: [WordID] = []
-    private var claimed: [WordID] = []
-    private let length: Length
+    /// Right answers and all answers, to words alone and to words in a sentence.
+    public private(set) var alone = Learner.Score(), inSentences = Learner.Score()
+    public var asked: Int { alone.asked + inSentences.asked }
+    public var right: Int { alone.right + inSentences.right }
+    public let pages: Int
+    public let length: Length
+    private var asksQuestions: Bool
     private let picker: WordPicker
-    private let canCheck: @Sendable (WordID) -> Bool
+    private let kind: @Sendable (WordID, [Kind]) -> Kind?
     private var madeUpWords: [String]
     private var seen: Set<WordID>
     private var random: SeededGenerator
 
-    /// `excluding`: words that were taught or asked before. `canCheck`: whether a question about the meaning can be made.
-    public init(model: LevelModel, picker: WordPicker, length: Length, excluding: Set<WordID> = [], canCheck: @escaping @Sendable (WordID) -> Bool, seed: UInt64) {
-        (self.model, self.picker, self.length, self.canCheck, seen) = (model, picker, length, canCheck, excluding)
+    /// `excluding`: words that were taught or asked before. `kind`: the first of these kinds in which a word can be asked.
+    public init(model: LevelModel, picker: WordPicker, length: Length, excluding: Set<WordID> = [], kind: @escaping @Sendable (WordID, [Kind]) -> Kind?, seed: UInt64) {
+        (self.model, self.picker, self.kind, seen) = (model, picker, kind, excluding)
+        (level, self.length, pages, asksQuestions) = (model.level(), length, length.pages, length != .short)
         random = SeededGenerator(seed: seed)
         madeUpWords = picker.lexicon.madeUpWords().shuffled(using: &random)
-        step = nextPage()
+        step = nextPage() ?? nextQuestion()
     }
 
     /// Answers a page. `known`: the places of the words that were tapped.
@@ -62,7 +86,6 @@ public struct LevelTest: Sendable {
             let isKnown = known.contains(place)
             if let id = entry.word {
                 model.add(.claim(difficulty: picker.lexicon.difficulty(id), field: picker.lexicon.field(id), known: isKnown))
-                if isKnown { claimed.append(id) }
             } else {
                 model.add(.madeUp(claimed: isKnown))
                 madeUpAsked += 1
@@ -70,29 +93,49 @@ public struct LevelTest: Sendable {
             }
         }
         pagesDone += 1
-        step = nextPage()
-        if step == nil, length == .full { askMeanings() }
+        level = model.level()
+        step = nextPage() ?? nextQuestion()
     }
 
-    /// Goes on with questions about meaning. After a Short test, this makes it a Full one.
-    public mutating func askMeanings() {
-        guard step == nil, checksDone == 0 else { return }
-        waiting = Array(claimed.sorted { (picker.lexicon.difficulty($0), $0) > (picker.lexicon.difficulty($1), $1) }.lazy.filter(canCheck).prefix(Self.checks))
-        step = waiting.first.map(Step.check)
+    /// Goes on with questions. After a Quick test, this makes it a Complete one.
+    public mutating func goOn() {
+        guard step == nil, !asksQuestions else { return }
+        asksQuestions = true
+        step = nextQuestion()
     }
 
-    /// Answers a question about meaning.
+    /// Answers a question.
     public mutating func answer(right: Bool) {
-        guard case .check(let id) = step else { return }
-        model.add(.question(difficulty: picker.lexicon.difficulty(id), field: picker.lexicon.field(id), right: right, luck: Self.luck, claimed: true))
-        checksDone += 1
-        checksPassed += right ? 1 : 0
-        waiting.removeFirst()
-        step = waiting.first.map(Step.check)
+        guard case .question(let id, let kind) = step else { return }
+        model.add(.question(difficulty: picker.lexicon.difficulty(id), field: picker.lexicon.field(id), right: right, luck: kind.luck, claimed: false))
+        if kind.skill == .context {
+            inSentences.asked += 1
+            inSentences.right += right ? 1 : 0
+        } else {
+            alone.asked += 1
+            alone.right += right ? 1 : 0
+        }
+        level = model.level()
+        step = nextQuestion()
+    }
+
+    /// The share of the questions that is done, if all are needed. The test often ends earlier.
+    public var progress: Double { Double(asked) / Double(length.most) }
+
+    private mutating func nextQuestion() -> Step? {
+        guard asksQuestions, asked < length.most, asked < length.fewest || level.margin > length.goal else { return nil }
+        let first = Self.mix[asked % Self.mix.count], kinds = first + Self.kinds.filter { !first.contains($0) }
+        for _ in 0..<50 {
+            let seen = seen
+            guard let id = picker.word(near: model.likelyAbility(&random), &random, where: { !seen.contains($0) }) else { return nil }
+            self.seen.insert(id)
+            if let kind = kind(id, kinds) { return .question(id, kind) }
+        }
+        return nil
     }
 
     private mutating func nextPage() -> Step? {
-        guard pagesDone < Self.pages else { return nil }
+        guard pagesDone < pages else { return nil }
         var entries: [Entry] = []
         for _ in 0..<Self.size - Self.madeUp {
             let seen = seen

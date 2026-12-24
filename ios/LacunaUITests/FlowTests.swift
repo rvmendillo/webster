@@ -10,11 +10,15 @@ final class FlowTests: XCTestCase {
         d.launch("-fresh")
         for _ in 0..<4 { d.tap("next") }
         d.tap("start")
-        for page in 0..<8 {
+        for _ in 0..<2 {
             d.see("word-0", 40)
-            if page < 5 { for word in 0..<6 { d.tap("word-\(word)") } }
+            for word in 0..<6 { d.tap("word-\(word)") }
             d.tap("next")
         }
+        XCTAssertTrue(d.answer(), "the first question")
+        d.see("live-level")
+        d.shot("level-question")
+        for _ in 0..<75 where !d.element("level-result").exists { d.answer() }
         d.see("level-result", 40)
         d.see("cefr")
         d.shot("level-result")

@@ -57,14 +57,13 @@ jobs:
 
   ui:
     needs: build
-    # Intel: slower, but GitHub cancels jobs for Apple silicon when it has no machine free.
-    runs-on: macos-26-intel
-    timeout-minutes: 120
+    # Apple silicon: simulators on Intel are so slow that every query times out. Only two jobs, because few of these machines are free.
+    runs-on: macos-26
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
         device: [iPhone, iPad]
-        tests: [FlowTests, LookTests, AuditTests]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Newest Xcode 26
@@ -85,7 +84,7 @@ jobs:
           # a simulator that has just started is busy with itself, and queries time out
           xcrun simctl bootstatus "$udid" -b && sleep 60
           set -o pipefail
-          xcodebuild -project Lacuna.xcodeproj -scheme Lacuna -destination "id=$udid" -only-testing:LacunaUITests/${{ matrix.tests }} \
+          xcodebuild -project Lacuna.xcodeproj -scheme Lacuna -destination "id=$udid" \
             -resultBundlePath "$RUNNER_TEMP/ui.xcresult" CODE_SIGNING_ALLOWED=NO test > "$RUNNER_TEMP/ui.log" 2>&1 \
             || { grep -E "error:|encountered an error|AUDIT|Test Case.*(failed|passed)" "$RUNNER_TEMP/ui.log" | sort -u | head -120 || true; tail -40 "$RUNNER_TEMP/ui.log"; exit 1; }
           grep -E "Test Case.*passed|AUDIT|FIRST SCREEN" "$RUNNER_TEMP/ui.log"
@@ -94,7 +93,10 @@ jobs:
         run: |
           app=$(find ~/Library/Developer/Xcode/DerivedData -path '*UITests-iphonesimulator/Lacuna.app' -maxdepth 6 | head -1)
           xcrun simctl launch booted app.lacuna.Lacuna -learner || { xcrun simctl install booted "$app" && xcrun simctl launch booted app.lacuna.Lacuna -learner; }
-          for i in 1 2 3 4 5 6; do sleep 5; ps -Ao pid,%cpu,rss,comm | grep "Lacuna.app/Lacuna" | grep -v grep; done
+          sleep 20; xcrun simctl terminate booted app.lacuna.Lacuna || true
+          for i in 1 2 3; do (xcrun simctl launch --console-pty booted app.lacuna.Lacuna > "$RUNNER_TEMP/open$i.log" 2>&1 &) ; sleep 15; grep OPENED "$RUNNER_TEMP/open$i.log" || true; xcrun simctl terminate booted app.lacuna.Lacuna || true; done
+          xcrun simctl launch booted app.lacuna.Lacuna
+          for i in 1 2 3; do sleep 5; ps -Ao pid,%cpu,rss,comm | grep "Lacuna.app/Lacuna" | grep -v grep; done
           sample "$(pgrep -f 'Lacuna.app/Lacuna' | head -1)" 3 -mayDie 2>/dev/null | sed -n '/Call graph/,/Total number/p' | head -60 || true
       - name: Take the screenshots out
         if: always()
@@ -104,6 +106,6 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: screenshots-${{ matrix.device }}-${{ matrix.tests }}
+          name: screenshots-${{ matrix.device }}
           path: ${{ runner.temp }}/shots
           if-no-files-found: warn

@@ -22,7 +22,7 @@ public struct WordPicker: Sendable {
     let words: [WordID]
 
     /// `field`: only words whose subject was given by a dictionary.
-    public init(_ lexicon: Lexicon, tiers: Set<Tier> = [.core], field: Int? = nil, offensive: Bool = false) {
+    public init(_ lexicon: Lexicon, tiers: Set<Tier> = Set(Tier.allCases), field: Int? = nil, offensive: Bool = false) {
         self.lexicon = lexicon
         words = (0..<lexicon.count).map { $0 + 1 }
             .filter { id in

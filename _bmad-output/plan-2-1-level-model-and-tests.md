@@ -16,7 +16,7 @@ deferred: []
 
 **Problem:** A long test is not taken, and a short one can be fooled by people who say they know every word.
 
-**Approach:** A Bayesian model of ability, slope and false claims. Short: 8 pages of 12 words with 2 made-up ones. Full: 20 questions on top. The result is a range, set beside exams and native speakers.
+**Approach:** A Bayesian model of ability, slope and false claims. Complete and Deep: questions that follow the answers. Quick: 8 pages of 12 words with 2 made-up ones. The result is a range, set beside exams and native speakers.
 
 ## Code Map
 
@@ -26,7 +26,7 @@ deferred: []
 
 ## Tasks & Acceptance
 
-- [x] The Level test has two lengths. Short: eight pages of twelve words, on which the learner only taps the words they know. Full: the same, then 20 questions about the meaning of tapped words. A Short test can go on and become a Full one.
+- [x] The Level test has three lengths. Complete: two pages of words, then up to 70 questions that follow the answers, half of them in sentences, with the level so far on the screen. Deep: up to 150 questions. Quick: eight pages of twelve words, on which the learner only taps the words they know; it can go on with questions. The level goes from 0 to 100 over every family, and 100 takes proof of all of them.
 - [x] Two words on each page are made up. Tapping them lowers the result, and the result says so.
 - [x] The result says how many words of the chosen sets are known, with a 90% range.
 - [x] The Dictionary Audit takes 50 random words from the whole dictionary and gives the score with its margin of error.

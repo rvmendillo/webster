@@ -12,7 +12,7 @@ A *lacuna* is a gap, a missing part. The app finds the gaps in your vocabulary a
 - A learner who wants to master the whole Merriam-Webster dictionary and has a few minutes a day (primary).
 
 ## Words covered
-- FR1 **Core set**: single words of modern English from open dictionaries (Open English WordNet, ENABLE, 12Dicts). It is on by default and is the 100% the app counts to.
+- FR1 **Core set**: single words of modern English from open dictionaries (Open English WordNet, ENABLE, 12Dicts). It is on by default, as are the other two sets.
 - FR2 **More set**: words of other popular dictionaries that are not in Core but are really used (from the word list YAWL and from Wiktionary). It can be turned on or off.
 - FR3 **Old set**: words found only in Webster's Revised Unabridged Dictionary of 1913. It is off by default.
 - FR4 Each word has a page: meanings by part of speech, sentences, synonyms and opposites, family, word parts, pronunciation (system voice), the 1913 entry when there is one, and the sources it was found in.
@@ -31,7 +31,8 @@ A *lacuna* is a gap, a missing part. The app finds the gaps in your vocabulary a
 - FR13 Context: Fill the gap, Which meaning, Right use, Passage.
 - FR14 Every test is marked exactly by the app. After each answer the app shows what was right and why.
 - FR15 Results are kept: score by test type, by field and over time.
-- FR25 The Level test has two lengths. **Short**: eight pages of twelve words, on which the user only taps the words they know; about 2 minutes. **Full**: the same, then 20 questions about the meaning of tapped words; about 5 minutes. Both meet NFR3. A Short test can go on and become a Full one.
+- FR25 The Level test has three lengths. **Complete**, the default: two pages of words to find where to begin, then up to 70 real questions, one at a time, half about a word alone and half about a sentence; each answer decides how hard the next word is, and the level so far is on the screen; about 10 minutes. **Deep**: the same with up to 150 questions; about 25 minutes. **Quick**: eight pages of twelve words, on which the user only taps the words they know; about 2 minutes. All meet NFR3. A Quick test can go on with questions. Any family of the dictionary can come up, and those never asked come first.
+- FR26 The level goes from 0 to 100 and counts every family of every set, whatever sets are studied. An estimate gives 99 at most; 100 means that right answers proved every family.
 - FR26 **How this compares**: the level next to the levels of the Common European Framework, to national exams and school systems of several countries, and to native speakers. Every number has a published source. The app says that this is about vocabulary only.
 
 ## Study
@@ -50,7 +51,7 @@ A *lacuna* is a gap, a missing part. The app finds the gaps in your vocabulary a
 ## Non-functional requirements
 - NFR1 Merriam-Webster's API terms are met (constitution I).
 - NFR2 Correctness: 100% of the lines of `LacunaKit` covered; the scheduler equals `py-fsrs`; every generated question has exactly one right answer.
-- NFR3 Honest estimates: on 1,000 simulated learners, for both lengths of the Level test, a median error of 3% of the dictionary or less, a 90% range that holds the truth at least 85% of the time, and at most 5% of the assumed words wrong.
+- NFR3 Honest estimates: on 1,000 simulated learners, for every length of the Level test, a median error of 3% of the dictionary or less, a 90% range that holds the truth at least 85% of the time, and at most 5% of the assumed words wrong.
 - NFR4 Offline, iPhone and iPad, portrait and landscape, light and dark, largest text sizes, VoiceOver.
 - NFR5 Fast: search results within 50 ms; the first screen within 2 seconds on a simulator.
 - NFR6 Resilient: progress is saved after every answer; a session continues after the app is closed.

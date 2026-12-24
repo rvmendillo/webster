@@ -16,7 +16,7 @@ Each word SHALL be in one set: Core (Open English WordNet, ENABLE, 12Dicts), Mor
 
 #### Scenario: Counting to 100%
 - **WHEN** the app counts how much of the dictionary is mastered
-- **THEN** 100% SHALL be the families of the Core set
+- **THEN** 100% SHALL be the families of all sets
 
 ### Requirement: Forms and spellings lead to one word
 Inflected forms and spelling variants SHALL lead to their word and SHALL NOT be words of their own, unless a dictionary defines them on their own.

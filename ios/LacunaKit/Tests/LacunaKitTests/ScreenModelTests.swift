@@ -304,7 +304,7 @@ import XCTest
         let overview = try XCTUnwrap(app.overview)
         func today(reviews: Int = 0, new: Int = 0, waiting: Int = 0) -> Today {
             let plan = Plan(reviews: Array(1...max(1, reviews)).filter { $0 <= reviews }, new: Array(1...max(1, new)).filter { $0 <= new }, checks: [], waiting: waiting, seconds: 600)
-            return Today(Overview(date: day(0), edition: 0, known: overview.known, funnel: overview.funnel, plan: plan, forecast: overview.forecast, isForecastEarly: false, streak: 0, answersToday: 0),
+            return Today(Overview(date: day(0), edition: 0, known: overview.known, grade: overview.grade, funnel: overview.funnel, plan: plan, forecast: overview.forecast, isForecastEarly: false, streak: 0, answersToday: 0),
                          session: nil, hasLevel: true, now: day(0), calendar: utc)
         }
         XCTAssertEqual(today().action, .nothing)

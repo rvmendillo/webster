@@ -178,7 +178,7 @@ final class QuestionTests: XCTestCase {
     func testEveryStudyWordCanBeAsked() {
         let kinds: [Kind] = [.meaning, .reverse, .synonym, .opposite, .oddOneOut, .fillTheGap, .rightUse]
         var random = SeededGenerator(seed: 7), asked = 0, one = 0, none: [String] = [], noContext: [String] = []
-        for id in lexicon.ids.shuffled(using: &random).lazy.filter({ self.lexicon.isHead($0) && self.lexicon.tier($0) != .old && !self.lexicon.isOffensive($0) }).prefix(6000) {
+        for id in lexicon.ids.shuffled(using: &random).lazy.filter({ self.lexicon.isHead($0) && !self.lexicon.isOffensive($0) }).prefix(6000) {
             asked += 1
             let ways = kinds.filter { maker.make($0, for: id, &random) != nil }
             if ways.count == 1 { one += 1 }
@@ -191,6 +191,19 @@ final class QuestionTests: XCTestCase {
         XCTAssertLessThanOrEqual(Double(none.count) / Double(asked), 0.015, "these are asked by writing them")
         XCTAssertLessThanOrEqual(Double(one) / Double(asked), 0.05)
         XCTAssertEqual(noContext, [])
+    }
+
+    /// The highest level needs proof of every word, so not one of the families may be impossible to ask. Not a sample: all of them.
+    func testNotOneWordIsLeftOut() {
+        let maker = Words.maker, lexicon = Words.lexicon, heads = lexicon.ids.filter { lexicon.isHead($0) }, part = 500
+        XCTAssertEqual(heads.count, Words.bank.total)
+        let missing = inParallel((heads.count + part - 1) / part) { n in
+            heads[n * part..<min(heads.count, (n + 1) * part)].filter { id in
+                var random = SeededGenerator(seed: UInt64(id))
+                return maker.make(anyOf: [.recall], for: id, &random) == nil && maker.make(anyOf: LevelTest.kinds, for: id, &random) == nil
+            }
+        }.flatMap { $0 }
+        XCTAssertEqual(missing.map(lexicon.text), [])
     }
 
     func testTheFirstKindThatWorks() {

@@ -61,7 +61,7 @@ public enum Test: String, CaseIterable, Identifiable, Sendable {
     /// What a test measures, in one line.
     public var summary: String {
         switch self {
-        case .level: "How many words you know. Some words are made up, to keep you honest."
+        case .level: "Real questions that follow your answers, from all the words there are."
         case .quickSort: "Sort words fast: you know it, or you don't."
         case .audit: "50 words drawn at random from the whole dictionary."
         case .field: "20 words of one subject, such as food, law or plants."
@@ -82,7 +82,7 @@ public enum Test: String, CaseIterable, Identifiable, Sendable {
 
     public var length: String {
         switch self {
-        case .level: "2 or 5 minutes"
+        case .level: "2 to 25 minutes"
         case .quickSort: "2 minutes"
         case .audit: "50 questions"
         case .field: "20 questions"
@@ -94,7 +94,7 @@ public enum Test: String, CaseIterable, Identifiable, Sendable {
     /// How many questions the user can choose from. One number means that there is no choice.
     public var lengths: [Int] {
         switch self {
-        case .level: [LevelTest.pages * LevelTest.size]
+        case .level: LevelTest.Length.allCases.map(\.most)
         case .quickSort: [50]
         case .audit: [Audit.length]
         case .field: [FieldTest.length]

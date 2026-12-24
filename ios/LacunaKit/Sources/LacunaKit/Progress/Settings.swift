@@ -7,7 +7,7 @@ public struct Settings: Codable, Equatable, Sendable {
 
     public var minutes = 15
     public var bar = Bar.meaning
-    public var tiers: Set<Tier> = [.core, .more]
+    public var tiers: Set<Tier> = Set(Tier.allCases)
     /// Study every derived word on its own, not only the head of its family.
     public var includesDerived = false
     /// Offensive words may be asked. They are always in the dictionary, and never wrong options.

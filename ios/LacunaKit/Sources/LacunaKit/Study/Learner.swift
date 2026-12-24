@@ -89,10 +89,10 @@ public struct Learner: Sendable {
         return Funnel(words: words, families: families, counts: counts)
     }
 
-    /// The families of the Core set that are known now: the level, corrected by what was proven, missed and learned.
+    /// The families of the whole dictionary that are known now: the level, corrected by what was proven, missed and learned.
     public func known(_ now: Date) -> Estimate {
         var shift = 0.0
-        for id in Set(records.keys).union(cards.keys) where lexicon.isHead(id) && lexicon.tier(id) == .core {
+        for id in Set(records.keys).union(cards.keys) where lexicon.isHead(id) {
             let chance = level.chance(of: id, in: lexicon)
             if let card = cards[id] {
                 shift += FSRS.recall(card.memory, after: calendar.days(from: card.last, to: now)) - chance
@@ -104,6 +104,22 @@ public struct Learner: Sendable {
         func inside(_ x: Double) -> Double { min(total, max(0, x + shift)) }
         return Estimate(total: bank.total, known: inside(level.known), low: inside(level.low), high: inside(level.high))
     }
+
+    /// The level from 0 to 100. An estimate never gives more than 99: 100 means that every family of the dictionary was proven by right
+    /// answers, none assumed and none taken on the user's word.
+    public func grade(_ now: Date) -> Int { provenFamilies == bank.total ? 100 : Level.grade(known(now).known, of: bank.total) }
+
+    /// Families proven by right answers, or mastered.
+    public var provenFamilies: Int {
+        Set(records.keys).union(cards.keys).count { id in
+            guard lexicon.isHead(id), let record = records[id] else { return false }
+            let hasContext = lexicon.hasContext(id)
+            return cards[id] == nil ? record.isProven(settings.bar, hasContext: hasContext, trustsClaims: false) : record.isMastered(settings.bar, hasContext: hasContext)
+        }
+    }
+
+    /// Families that a question was asked about at least once.
+    public var testedFamilies: Int { records.count { lexicon.isHead($0.key) && $0.value.right + $0.value.wrong > 0 } }
 
     /// Words to study, those first that are met most often without being known. Words that are surely known, which are here only when
     /// every word is checked, come last.
@@ -224,7 +240,7 @@ public struct Learner: Sendable {
         guard let id = lexicon.number(of: answer.word), cards[id].map({ answer.date < $0.taught }) ?? true else { return nil }
         let record = records[id], difficulty = lexicon.difficulty(id), field = lexicon.field(id)
         if answer.kind == .claim { return record == nil ? .claim(difficulty: difficulty, field: field, known: answer.isRight) : nil }
-        guard answer.kind.skill == .meaning, record.map({ $0.right + $0.wrong == 0 && $0.claim != false }) ?? true else { return nil }
+        guard answer.kind.showsLevel, record.map({ $0.right + $0.wrong == 0 && $0.claim != false }) ?? true else { return nil }
         return .question(difficulty: difficulty, field: field, right: answer.isRight, luck: answer.kind.luck, claimed: record?.claim == true)
     }
 }

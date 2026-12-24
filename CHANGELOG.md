@@ -2,7 +2,8 @@
 
 ## 1.0.0 (preview, not released)
 
-- Level test in a Short and a Full form, with made-up words against over-claiming, and a comparison with exams, school systems and native speakers.
+- A level from 0 to 100 that counts every word. 100 takes proof of all of them.
+- An interactive Level test: real questions that follow the answers, with the level so far on the screen. Complete, Deep or Quick, and a comparison with exams, school systems and native speakers.
 - Sixteen tests of level, words and context.
 - A daily plan with checks, lessons and reviews (FSRS-6), three bars for mastery, and a forecast as a range.
 - *Check every word*: a setting that assumes nothing.

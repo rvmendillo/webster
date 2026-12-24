@@ -9,7 +9,7 @@
 | Images fit the shapes and colours | `node scripts/brand-assets.mjs --check` | here |
 | The finished word database: 40 rules on integrity, sets, sentences, options, licences | `python3 data/verify.py` | here, CI |
 | The code that builds it: 75 tests on small made-up inputs | `uv run data/test_lexicon.py` | here, CI |
-| `LacunaKit`: 171 tests, every line and every written function | `swift test … && python3 scripts/coverage-gate.py` | Linux, CI |
+| `LacunaKit`: every line and every written function | `swift test … && python3 scripts/coverage-gate.py` | Linux, CI |
 | The app: compile, unsigned IPA, UI tests on iPhone and iPad | `.github/workflows/ios.yml` | macOS, CI |
 
 The UI tests are three groups, each on an iPhone and an iPad simulator: `FlowTests` (what a user does), `LookTests` (pictures of every screen in both orientations, light, dark, largest text) and `AuditTests` (Apple's accessibility audit).
@@ -20,12 +20,16 @@ The compiler makes a function of every fallback after `??`. Those that cannot oc
 
 1,000 simulated learners took each test: honest ones, careless ones who tap words they do not know, and learners whose knowledge does not follow the model.
 
-| | Goal | Short | Full |
-|---|---|---|---|
-| Median error, share of the dictionary | 3% or less | 2.0% | 1.9% |
-| Median error of over-claimers | | 3.0% | 2.4% |
-| The 90% range holds the truth | 85% or more | 93% | 93% |
-| Assumed-known words that are not known | 5% or less | 1.6% | 1.6% |
+| | Goal | Quick | Complete | Deep |
+|---|---|---|---|---|
+| Words and questions, on average | | 96 | 86 | 159 |
+| Median error, share of the dictionary | 3% or less | 1.9% | 2.0% | 1.6% |
+| Median error of over-claimers | | 2.6% | 2.7% | 1.8% |
+| Half of the 90% range | | 6.2% | 6.4% | 5.2% |
+| The 90% range holds the truth | 85% or more | 92% | 91% | 93% |
+| Assumed-known words that are not known | 5% or less | 1.7% | 1.9% | 1.8% |
+
+The Quick test is as exact as the Complete one here because the simulated learners judge their own knowledge well. The Complete test does not depend on that. The dictionary is all 83,284 families.
 
 Simulated learners are not people. They show that the arithmetic works, not that every real learner is measured this well. Someone who claims every word, made-up ones included, gets no level from it.
 

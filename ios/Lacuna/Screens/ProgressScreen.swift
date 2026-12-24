@@ -43,12 +43,14 @@ struct ProgressScreen: View {
 
     private func known(_ page: ProgressModel.Page) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Heading("Word families you know")
+            Heading("Your level, of all words")
             if page.comparison == nil {
                 Text("Take the Level test to see this.").foregroundStyle(Color.brand(.quiet))
             } else {
-                Text(percent(page.known.share)).font(.system(size: 56, weight: .bold, design: .serif)).minimumScaleFactor(0.5).accessibilityIdentifier("share")
-                Text("About \(number(about(page.known.known))) of \(number(page.known.total)), between \(number(about(page.known.low))) and \(number(about(page.known.high))).").foregroundStyle(Color.brand(.quiet))
+                Text("\(page.grade) of 100").font(.system(size: 56, weight: .bold, design: .serif)).minimumScaleFactor(0.5).lineLimit(1).accessibilityIdentifier("share")
+                Text("About \(number(about(page.known.known))) of \(number(page.known.total)) word families, between \(number(about(page.known.low))) and \(number(about(page.known.high))).").foregroundStyle(Color.brand(.quiet))
+                Text("Asked so far: \(number(page.tested)). Proven: \(number(page.proven)). Tests ask words that you were never asked first, and level 100 needs proof of all \(number(page.known.total)).")
+                    .font(.footnote).foregroundStyle(Color.brand(.quiet)).accessibilityIdentifier("coverage")
                 if model.days.count > 1 { LevelChart(days: model.days) }
             }
             Divider()

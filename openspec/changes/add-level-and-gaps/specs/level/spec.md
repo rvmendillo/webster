@@ -1,7 +1,14 @@
 ## ADDED Requirements
 
-### Requirement: A short test of vocabulary size
-The Short Level test SHALL show eight pages of twelve words, two of them made up, and SHALL ask only which words the user knows. The Full Level test SHALL add 20 questions about the meaning of words that were tapped. Both SHALL give the number of Core families known with a 90% range.
+### Requirement: A test at the level of the person
+The Complete Level test, the default, SHALL show two pages of twelve words, two of them made up, and then ask up to 70 questions one at a time, half of them about a word in a sentence. The difficulty of each next word SHALL follow all answers before it. The level so far, with its range, SHALL be on the screen.
+
+#### Scenario: The questions follow the answers
+- **WHEN** a question is answered right or wrong
+- **THEN** the level SHALL be worked out again and the next word SHALL be about as hard as the level is likely to be
+
+### Requirement: Three lengths
+The user SHALL choose between the Complete test, a Deep test with up to 150 questions and a Quick test with eight pages of words and no questions. Questions SHALL stop early when the range is narrow enough. Each length SHALL give the number of families known with a 90% range.
 
 #### Scenario: A result
 - **WHEN** the Level test ends
@@ -12,11 +19,22 @@ The Short Level test SHALL show eight pages of twelve words, two of them made up
 - **THEN** the estimate SHALL be lower than without those claims, and the result SHALL say so
 
 #### Scenario: Going on
-- **WHEN** a Short test is over and the user wants it more exact
-- **THEN** the questions about meaning SHALL follow, and the result SHALL be worked out again
+- **WHEN** a Quick test is over and the user wants it more exact
+- **THEN** the questions SHALL follow, and the result SHALL be worked out again
+
+### Requirement: The level counts every word
+The level SHALL go from 0 to 100 and SHALL count every family of every set, whatever sets are studied. An estimate SHALL give 99 at most. The level SHALL be 100 only when right answers have proven every family; a claim SHALL NOT count as proof. Every family SHALL be possible to ask, and tests SHALL prefer words that were never asked.
+
+#### Scenario: One word is missing
+- **WHEN** every family but one is proven, and that one is only claimed
+- **THEN** the level SHALL be 99
+
+#### Scenario: Every word
+- **WHEN** every family is proven
+- **THEN** the level SHALL be 100
 
 ### Requirement: An estimate proved on simulated learners
-On 1,000 simulated learners, among them over-claimers, specialists and learners who do not fit the model, the median error SHALL be at most 3% of the Core families, and the 90% range SHALL hold the truth for at least 85%. This SHALL hold for the Short and for the Full test.
+On 1,000 simulated learners, among them over-claimers, specialists and learners who do not fit the model, the median error SHALL be at most 3% of all families, and the 90% range SHALL hold the truth for at least 85%. This SHALL hold for every length.
 
 #### Scenario: The simulation
 - **WHEN** the tests of the package run

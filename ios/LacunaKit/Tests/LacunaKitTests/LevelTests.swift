@@ -89,36 +89,38 @@ final class LevelTests: XCTestCase {
 
     // MARK: the test
 
-    private func take(seed: UInt64, _ length: LevelTest.Length = .short, claimsMadeUp: Bool = false, checksRight: Bool = true, _ knows: (WordID) -> Bool) -> LevelTest {
-        var test = LevelTest(model: LevelModel(bank: Words.bank), picker: Words.picker, length: length, canCheck: { $0 % 5 != 0 }, seed: seed), seen = Set<WordID>(), tapped = Set<WordID>()
-        var last = Double.infinity
-        while let step = test.step {
+    private func take(seed: UInt64, _ length: LevelTest.Length = .short, claimsMadeUp: Bool = false, goesOn: Bool = false, right: ((WordID) -> Bool)? = nil, _ knows: (WordID) -> Bool) -> LevelTest {
+        var test = LevelTest(model: LevelModel(bank: Words.bank), picker: Words.picker, length: length, kind: { id, kinds in id % 5 == 0 ? nil : kinds[0] }, seed: seed), seen = Set<WordID>()
+        while true {
+            if test.step == nil, goesOn { test.goOn() }
+            guard let step = test.step else { break }
             switch step {
             case .page(let entries):
                 XCTAssertEqual(entries.count, LevelTest.size)
                 XCTAssertEqual(entries.count { $0.word == nil }, LevelTest.madeUp)
-                let known = Set(entries.indices.filter { entries[$0].word.map(knows) ?? claimsMadeUp })
-                for (i, entry) in entries.enumerated() {
+                for entry in entries {
                     guard let id = entry.word else { continue }
                     XCTAssertTrue(seen.insert(id).inserted, "no word twice")
                     XCTAssertEqual(entry.text, lexicon.text(id))
-                    if known.contains(i) { tapped.insert(id) }
                 }
-                test.answer(known: known)
-            case .check(let id):
-                XCTAssertTrue(tapped.contains(id) && id % 5 != 0, "only words that were tapped, and that can be asked")
-                XCTAssertLessThanOrEqual(lexicon.difficulty(id), last, "the hardest first")
-                last = lexicon.difficulty(id)
-                test.answer(right: checksRight)
+                test.answer(right: true) // not a question
+                test.answer(known: Set(entries.indices.filter { entries[$0].word.map(knows) ?? claimsMadeUp }))
+            case .question(let id, let kind):
+                XCTAssertTrue(seen.insert(id).inserted, "no word twice")
+                XCTAssertFalse(id % 5 == 0, "only words that can be asked")
+                XCTAssertEqual(kind, LevelTest.mix[test.asked % LevelTest.mix.count][0])
+                test.answer(known: [0]) // not a page
+                if let right { test.answer(right: right(id)) } else { test.answer(right: knows(id)) }
             }
         }
-        XCTAssertEqual(test.pagesDone, LevelTest.pages)
-        XCTAssertEqual(test.madeUpAsked, LevelTest.pages * LevelTest.madeUp)
+        XCTAssertEqual(test.pagesDone, length.pages)
+        XCTAssertEqual(test.madeUpAsked, length.pages * LevelTest.madeUp)
         // nothing is asked after the end
         let answers = test.model.answers
         test.answer(known: [0])
         test.answer(right: true)
-        XCTAssertEqual(test.model.answers, answers)
+        test.goOn()
+        if goesOn || length == .full { XCTAssertEqual(test.model.answers, answers) }
         return test
     }
 
@@ -126,49 +128,74 @@ final class LevelTests: XCTestCase {
         for (seed, limit) in [(1, -6.0), (2, -1.0), (3, 1.0), (4, 3.0)] as [(UInt64, Double)] {
             for length in LevelTest.Length.allCases {
                 let test = take(seed: seed, length) { Words.lexicon.difficulty($0) < limit }
-                let truth = (1...lexicon.count).filter { lexicon.isHead($0) && lexicon.tier($0) == .core && lexicon.difficulty($0) < limit }.count
-                XCTAssertEqual(test.model.level().known, Double(truth), accuracy: 0.06 * Double(Words.bank.total), "\(limit) \(length)")
-                XCTAssertEqual(test.checksDone, length == .full ? LevelTest.checks : 0)
-                XCTAssertEqual(test.checksPassed, test.checksDone)
+                let truth = lexicon.ids.filter { lexicon.isHead($0) && lexicon.difficulty($0) < limit }.count
+                XCTAssertEqual(test.level.known, Double(truth), accuracy: (length == .short ? 0.07 : 0.06) * Double(Words.bank.total), "\(limit) \(length)")
+                if length == .short { XCTAssertEqual(test.asked, 0) } else { XCTAssertTrue(length.fewest...length.most ~= test.asked, "\(test.asked)") }
             }
         }
     }
 
-    func testAShortTestCanGoOn() {
-        var test = take(seed: 7) { Words.lexicon.difficulty($0) < 0 }
-        let before = test.model.level()
-        test.askMeanings()
-        XCTAssertEqual(test.waiting.count, LevelTest.checks)
-        while case .check = test.step { test.answer(right: false) }
-        XCTAssertLessThan(test.model.level().known, before.known, "none of the tapped words was really known")
-        XCTAssertEqual(test.checksPassed, 0)
-        test.askMeanings()
-        XCTAssertNil(test.step, "only once")
+    /// Half of the questions are about words in sentences, and the words get as hard as the person can take.
+    func testTheQuestionsFollowThePerson() {
+        var hardest: [Double] = []
+        for limit in [-3.0, 2.5] {
+            var asked: [WordID] = []
+            let test = take(seed: 11, .full, right: { asked.append($0); return Words.lexicon.difficulty($0) < limit }) { Words.lexicon.difficulty($0) < limit }
+            XCTAssertEqual(test.inSentences.asked, test.asked / 2)
+            XCTAssertEqual(test.right, asked.count { lexicon.difficulty($0) < limit })
+            XCTAssertEqual(test.progress, Double(test.asked) / Double(LevelTest.Length.full.most))
+            let late = asked.suffix(20).map(lexicon.difficulty).sorted()
+            XCTAssertEqual(late[10], limit, accuracy: 1.2, "close to the edge of what is known")
+            hardest.append(late[10])
+        }
+        XCTAssertLessThan(hardest[0], hardest[1])
+    }
+
+    /// Every set takes part: old and rare words are asked too.
+    func testEveryWordCanBeDrawn() {
+        XCTAssertEqual(Words.bank.total, lexicon.ids.count { lexicon.isHead($0) })
+        XCTAssertEqual(WordPicker(lexicon, offensive: true).words.count, Words.bank.total)
+        var sets = Set<Tier>()
+        for seed in 1...3 as ClosedRange<UInt64> { _ = take(seed: seed, .full, right: { sets.insert(Words.lexicon.tier($0)); return $0 % 2 == 0 }) { Words.lexicon.difficulty($0) < 2.5 } }
+        XCTAssertEqual(sets, Set(Tier.allCases))
+    }
+
+    func testAQuickTestCanGoOn() {
+        let quick = take(seed: 7) { Words.lexicon.difficulty($0) < 0 }
+        let full = take(seed: 7, goesOn: true, right: { _ in false }) { Words.lexicon.difficulty($0) < 0 }
+        XCTAssertGreaterThanOrEqual(full.asked, LevelTest.Length.short.fewest)
+        XCTAssertEqual(full.right, 0)
+        XCTAssertLessThan(full.level.known, quick.level.known)
         for length in LevelTest.Length.allCases { XCTAssertFalse(length.title.isEmpty || length.summary.isEmpty || length.id.isEmpty) }
+        let nothing = LevelTest(model: LevelModel(bank: Words.bank), picker: Words.picker, length: .full, kind: { _, _ in nil }, seed: 1)
+        var end = nothing
+        for _ in 0..<2 { end.answer(known: []) }
+        XCTAssertNil(end.step, "no word can be asked")
     }
 
     func testNobodyKnowsEverything() {
         let nothing = take(seed: 4) { _ in false }, all = take(seed: 5) { _ in true }
-        let boaster = take(seed: 6, claimsMadeUp: true) { _ in true }, caught = take(seed: 6, .full, claimsMadeUp: true, checksRight: false) { _ in true }
+        let boaster = take(seed: 6, claimsMadeUp: true) { _ in true }, caught = take(seed: 6, .full, claimsMadeUp: true, right: { _ in false }) { _ in true }
         let total = Double(Words.bank.total)
-        XCTAssertLessThan(nothing.model.level().known, 0.05 * total)
-        XCTAssertGreaterThan(all.model.level().known, 0.9 * total)
+        XCTAssertLessThan(nothing.level.known, 0.05 * total)
+        XCTAssertGreaterThan(all.level.known, 0.85 * total)
+        XCTAssertLessThan(all.level.grade, 100, "an estimate is no proof")
+        XCTAssertEqual([Level.grade(5, of: 5), Level.grade(0, of: 5), Level.grade(1, of: 0)], [99, 0, 99])
         XCTAssertEqual(boaster.madeUpClaimed, boaster.madeUpAsked)
-        XCTAssertLessThan(boaster.model.level().known, 0.6 * all.model.level().known, "saying yes to everything does not help")
-        XCTAssertGreaterThan(boaster.model.level().margin, all.model.level().margin, "and says little")
-        XCTAssertLessThan(caught.model.level().known, boaster.model.level().known)
-        XCTAssertEqual(nothing.checksDone, 0)
+        XCTAssertLessThan(boaster.level.known, 0.6 * all.level.known, "saying yes to everything does not help")
+        XCTAssertGreaterThan(boaster.level.margin, all.level.margin, "and says little")
+        XCTAssertLessThan(caught.level.known, boaster.level.known)
     }
 
     func testTheNextPageComesFast() {
-        var test = LevelTest(model: LevelModel(bank: Words.bank), picker: Words.picker, length: .short, canCheck: { _ in true }, seed: 9)
+        var test = LevelTest(model: LevelModel(bank: Words.bank), picker: Words.picker, length: .short, kind: { _, kinds in kinds[0] }, seed: 9)
         let start = Date()
         for _ in 0..<5 { test.answer(known: [0, 3, 5]) }
         XCTAssertLessThan(Date().timeIntervalSince(start) / 5, 0.1 * slowness)
     }
 
     func testAnEmptyDictionaryEndsTheTest() {
-        let test = LevelTest(model: LevelModel(bank: Words.bank), picker: WordPicker(lexicon, tiers: []), length: .full, canCheck: { _ in true }, seed: 1)
+        let test = LevelTest(model: LevelModel(bank: Words.bank), picker: WordPicker(lexicon, tiers: []), length: .full, kind: { _, kinds in kinds[0] }, seed: 1)
         XCTAssertNil(test.step)
     }
 
@@ -200,7 +227,7 @@ final class LevelTests: XCTestCase {
         var random = SeededGenerator(seed: 1)
         for difficulty in [-13.0, -2, 0, 3, 99] {
             let id = Words.picker.word(near: difficulty, &random, where: { _ in true })!
-            XCTAssertTrue(lexicon.isHead(id) && lexicon.tier(id) == .core && !lexicon.isOffensive(id))
+            XCTAssertTrue(lexicon.isHead(id) && !lexicon.isOffensive(id))
             if abs(difficulty) < 5 { XCTAssertEqual(lexicon.difficulty(id), difficulty, accuracy: 0.1) }
         }
         XCTAssertEqual(Words.picker.word(near: 0, &random, where: { $0 == Words.id("obdurate") }), Words.id("obdurate"), "the search widens")

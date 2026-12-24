@@ -52,20 +52,19 @@ final class LevelSimulationTests: XCTestCase {
         let person = person(n, &random), lexicon = Words.lexicon
         func chance(_ id: WordID) -> Double { person.chance(lexicon.difficulty(id), lexicon.field(id), noise: noise[id]) }
         func happens(_ chance: Double) -> Bool { Double.random(in: 0..<1, using: &random) < chance }
-        var test = LevelTest(model: LevelModel(bank: Words.bank), picker: Words.picker, length: length, canCheck: { _ in true }, seed: UInt64(n)), knows: [WordID: Bool] = [:]
+        var test = LevelTest(model: LevelModel(bank: Words.bank), picker: Words.picker, length: length, kind: { _, kinds in kinds[0] }, seed: UInt64(n))
         while let step = test.step {
             switch step {
             case .page(let entries):
                 test.answer(known: Set(entries.indices.filter { i in
                     guard let id = entries[i].word else { return happens(person.madeUp) }
                     let known = happens(chance(id))
-                    knows[id] = known
                     return happens(known ? 0.97 : person.claims)
                 }))
-            case .check(let id): test.answer(right: happens(knows[id] == true ? 0.96 : 0.35))
+            case .question(let id, _): test.answer(right: happens(happens(chance(id)) ? 0.96 : 0.35))
             }
         }
-        let level = test.model.level(), asked = test.pagesDone * LevelTest.size + test.checksDone
+        let level = test.model.level(), asked = test.pagesDone * LevelTest.size + test.asked
         var truth = 0.0, assumed = 0.0, wrong = 0.0
         for id in sample {
             let p = chance(id)
@@ -79,12 +78,15 @@ final class LevelSimulationTests: XCTestCase {
                        asked: asked, assumed: assumed, assumedWrong: wrong, careless: person.claims > 0.1)
     }
 
-    func testAThousandLearnersTakeTheShortTest() { check(.short) }
+    func testAThousandLearnersTakeTheQuickTest() { check(.short) }
 
-    /// The Full test keeps the same promises, and is more exact for those who tap too freely.
-    func testAThousandLearnersTakeTheFullTest() { check(.full) }
+    /// Real questions keep the same promises.
+    func testAThousandLearnersTakeTheCompleteTest() { check(.full) }
 
-    private func check(_ length: LevelTest.Length) {
+    /// Twice the questions, a narrower range.
+    func testAThousandLearnersTakeTheDeepTest() { check(.deep, halfRange: 0.055) }
+
+    private func check(_ length: LevelTest.Length, halfRange: Double = 0.075) {
         _ = (Self.noise, Self.sample, Words.picker, Words.bank)
         let outcomes = inParallel(1000) { Self.take($0, length) }
         func median(_ xs: [Double]) -> Double { xs.sorted()[xs.count / 2] }
@@ -97,6 +99,7 @@ final class LevelSimulationTests: XCTestCase {
                      median(errors), errors.sorted()[900], bias, median(careless.map { abs($0.known - $0.truth) }), inside, median(outcomes.map { ($0.high - $0.low) / 2 }),
                      Double(outcomes.reduce(0) { $0 + $1.asked }) / 1000, wrong, outcomes.reduce(0) { $0 + $1.assumed } / Double(Self.sample.count * 1000)))
         XCTAssertLessThanOrEqual(median(errors), 0.03)
+        XCTAssertLessThanOrEqual(median(outcomes.map { ($0.high - $0.low) / 2 }), halfRange)
         XCTAssertGreaterThanOrEqual(inside, 0.85)
         XCTAssertLessThanOrEqual(wrong, 0.05)
     }

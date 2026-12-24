@@ -185,7 +185,7 @@ final class LearnerTests: XCTestCase {
     }
 
     func testSetsAndDerivedWords() {
-        XCTAssertEqual(makeLearner().funnel().words, lexicon.counts[.core]!.words + lexicon.counts[.more]!.words)
+        XCTAssertEqual(makeLearner().funnel().words, lexicon.count, "every word, unless the user takes a set away")
         let core = makeLearner(settings: settings { $0.tiers = [.core] })
         XCTAssertEqual(core.funnel().words, lexicon.counts[.core]!.words)
         let old = lexicon.ids.first { lexicon.tier($0) == .old && lexicon.isHead($0) && !lexicon.isOffensive($0) }!
@@ -318,5 +318,35 @@ final class LearnerTests: XCTestCase {
         let strict = settings { $0.retention = 0.95; $0.bar = .everything }
         XCTAssertEqual(learner.change(strict), [.settings(strict)])
         XCTAssertEqual(learner.settings, strict)
+    }
+
+    // MARK: the level of all words
+
+    /// 100 is not an estimate. It takes proof of every family, and one that is only claimed is enough to miss it.
+    func testLevelOneHundredNeedsEveryWord() {
+        let heads = lexicon.ids.filter { lexicon.isHead($0) }
+        func proof(_ ids: some Sequence<WordID>) -> [Answer] {
+            ids.flatMap { id in [Kind.meaning, .reverse].map { answer(lexicon.text(id), $0, true, day(0)) } }
+        }
+        let all = makeLearner(proof(heads))
+        XCTAssertEqual(all.provenFamilies, Words.bank.total)
+        XCTAssertEqual(all.testedFamilies, Words.bank.total)
+        XCTAssertEqual(all.grade(day(0)), 100)
+        let last = heads.last!
+        let nearly = makeLearner(proof(heads.dropLast()) + [answer(lexicon.text(last), .claim, true, day(0)), answer(lexicon.text(last), .meaning, true, day(0))])
+        XCTAssertEqual(nearly.provenFamilies, Words.bank.total - 1)
+        XCTAssertEqual(nearly.grade(day(0)), 99)
+        XCTAssertEqual(makeLearner().provenFamilies, 0)
+        XCTAssertLessThan(makeLearner().grade(day(0)), 99)
+    }
+
+    func testAWordThatCanOnlyBeWrittenCanBeProven() {
+        let id = Words.id("obdurate")
+        let known = makeLearner((0..<3).map { answer("obdurate", .recall, true, day($0)) })
+        XCTAssertEqual(known.status(of: id), .known)
+        let card = Card(word: "obdurate", memory: Memory(stability: 40, difficulty: 5), last: day(30), due: day(60), taught: day(0))
+        let learned = makeLearner([answer("obdurate", .recall, true, day(1)), answer("obdurate", .recall, true, day(30))], cards: [card])
+        XCTAssertEqual(learned.status(of: id), .mastered)
+        XCTAssertEqual(learned.provenFamilies, 1)
     }
 }

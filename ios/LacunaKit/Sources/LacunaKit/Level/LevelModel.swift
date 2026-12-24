@@ -52,7 +52,7 @@ public enum Evidence: Hashable, Sendable {
     }
 }
 
-/// How many word families of the Core set there are at each difficulty and in each subject.
+/// How many word families there are at each difficulty and in each subject. All sets count, whatever the user chose to study.
 public struct WordBank: Sendable {
     static let lowest = -10.0, step = 0.1, steps = 170
     /// [subject][difficulty step]
@@ -69,7 +69,7 @@ public struct WordBank: Sendable {
     }
 
     public init(_ lexicon: Lexicon) {
-        self.init(difficulties: (1...max(1, lexicon.count)).filter { $0 <= lexicon.count && lexicon.isHead($0) && lexicon.tier($0) == .core }
+        self.init(difficulties: (1...max(1, lexicon.count)).filter { $0 <= lexicon.count && lexicon.isHead($0) }
             .map { (lexicon.difficulty($0), lexicon.field($0)) }, fields: lexicon.fields.count)
     }
 
@@ -232,7 +232,7 @@ public struct LevelModel: Sendable {
 
 /// How many word families someone knows, and the chance that they know any one word.
 public struct Level: Sendable {
-    /// The families of the Core set: 100%.
+    /// The families of the whole dictionary: 100%.
     public let total: Int
     /// The best estimate, and the range that holds the truth nine times out of ten.
     public let known: Double, low: Double, high: Double
@@ -260,6 +260,10 @@ public struct Level: Sendable {
         let counts = bank.counts[field], table = tables[field] ?? common
         return zip(counts, table).reduce(0) { $0 + $1.0 * Double($1.1) } / max(1, counts.reduce(0, +))
     }
+
+    /// The share of the dictionary as a whole number from 0 to 99. Only proof of every word makes it 100: see `Learner.grade`.
+    public static func grade(_ known: Double, of total: Int) -> Int { min(99, max(0, Int(100 * known / Double(max(1, total))))) }
+    public var grade: Int { Self.grade(known, of: total) }
 
     /// Half the width of the range, as a share of the dictionary.
     public var margin: Double { (high - low) / 2 / Double(max(1, total)) }

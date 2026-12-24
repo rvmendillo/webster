@@ -14,14 +14,17 @@ struct LevelTestView: View {
 
     var body: some View {
         Stage(title: model.place.isEmpty ? "Level test" : model.place, progress: isAsking ? model.progress : nil, question: isAsking ? "Leave the Level test?" : nil) {
-            LevelTestContent(model: model, app: app) { dismiss() }
+            VStack(spacing: 0) {
+                if isAsking, let level = model.level { LiveLevel(level: level).padding(.horizontal) }
+                LevelTestContent(model: model, app: app) { dismiss() }.frame(maxHeight: .infinity)
+            }
         }
         .environment(app)
     }
 
     private var isAsking: Bool {
         switch model.screen {
-        case .page, .check: true
+        case .page, .question: true
         default: false
         }
     }
@@ -39,7 +42,7 @@ struct LevelTestContent: View {
         case .setup: setup
         case .preparing: ProgressView("One moment").controlSize(.large)
         case .page(let words): page(words).id(model.place)
-        case .check(let question): QuestionView(question: question, app: app) { Task { await model.next() } }.id(ObjectIdentifier(question))
+        case .question(let question): QuestionView(question: question, app: app) { Task { await model.next() } }.id(ObjectIdentifier(question))
         case .result(let result): LevelResultView(model: model, result: result, app: app, done: done)
         }
     }
@@ -48,7 +51,7 @@ struct LevelTestContent: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 Text("How many words do you know?").font(.serif(.largeTitle, .bold)).foregroundStyle(Color.brand(.ink))
-                Text("You see pages of words and tap those you know. Tap a word only when you could say what it means: some of them are made up.").foregroundStyle(Color.brand(.quiet))
+                Text("The words come from the whole dictionary, old and rare ones too. First you tap the words you know on a page: tap a word only when you could say what it means, because some are made up. Then you answer questions. A right answer brings a harder word, a wrong one an easier word.").foregroundStyle(Color.brand(.quiet))
                 ForEach(LevelTest.Length.allCases) { length in
                     let isChosen = length == model.length
                     Button { model.length = length } label: {
@@ -115,6 +118,26 @@ struct LevelTestContent: View {
     }
 }
 
+/// The level while the questions go on. It moves with every answer.
+struct LiveLevel: View {
+    let level: Level
+
+    var body: some View {
+        VStack(spacing: 2) {
+            HStack {
+                Text("Level so far").foregroundStyle(Color.brand(.quiet))
+                Spacer(minLength: 12)
+                Text("\(level.grade)").font(.serif(.headline, .bold)).monospacedDigit().contentTransition(.numericText()).foregroundStyle(Color.brand(.ink))
+            }
+            .font(.subheadline)
+            RangeBar(low: level.low, middle: level.known, high: level.high, total: Double(level.total)).accessibilityHidden(true)
+        }
+        .gentle(level.known)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("live-level")
+    }
+}
+
 /// How many words the user knows, how sure that is, and what is left.
 struct LevelResultView: View {
     let model: LevelTestModel
@@ -127,8 +150,17 @@ struct LevelResultView: View {
             SideBySide {
                 VStack(alignment: .leading, spacing: 20) {
                     Text(result.headline).font(.serif(.title, .bold)).foregroundStyle(Color.brand(.ink)).accessibilityIdentifier("level-result")
+                    Text(result.size).font(.title3)
                     RangeBar(low: result.level.low, middle: result.level.known, high: result.level.high, total: Double(result.level.total))
                     Text(result.range)
+                    Text(LevelResult.top).font(.subheadline).foregroundStyle(Color.brand(.quiet))
+                    if let comprehension = result.comprehension {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Heading("What you understood")
+                            Text(comprehension).accessibilityIdentifier("comprehension")
+                        }
+                        .card()
+                    }
                     VStack(alignment: .leading, spacing: 8) {
                         Heading("Your list")
                         Text(result.gaps).font(.title3).accessibilityIdentifier("gaps")
@@ -136,7 +168,7 @@ struct LevelResultView: View {
                     }
                     .card()
                     if model.canGoOn {
-                        Button("Make it more exact: \(LevelTest.checks) questions") { Task { await model.goOn() } }.buttonStyle(QuietButton()).accessibilityIdentifier("go-on")
+                        Button("Make it more exact: at least \(LevelTest.Length.full.fewest) questions") { Task { await model.goOn() } }.buttonStyle(QuietButton()).accessibilityIdentifier("go-on")
                     }
                     Button("Done", action: done).buttonStyle(MainButton()).accessibilityIdentifier("done")
                 }

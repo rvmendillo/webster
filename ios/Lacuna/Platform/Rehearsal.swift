@@ -19,7 +19,11 @@ enum Rehearsal {
         let folder = URL.applicationSupportDirectory.appendingPathComponent("Rehearsal", isDirectory: true), file = folder.appendingPathComponent("progress.sqlite")
         if arguments.contains("-fresh") { try? FileManager.default.removeItem(at: folder) }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        if arguments.contains("-learner") { try? prepare(file) }
+        if arguments.contains("-learner") {
+            let start = ContinuousClock.now
+            try? prepare(file)
+            print("PREPARED in \(ContinuousClock.now - start)") // not part of the real app
+        }
         let ahead = arguments.firstIndex(of: "-day").flatMap { arguments.indices.contains($0 + 1) ? Double(arguments[$0 + 1]) : nil } ?? 0
         let services = Services(now: { Date().addingTimeInterval(ahead * 86_400) }, keys: Keys(arguments.contains("-key") ? key : nil), speaker: Quiet(), reminders: Allowed(), folder: NoFolder(),
                                 merriamWebster: MerriamWebster(fetch: reply))

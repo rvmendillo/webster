@@ -4,7 +4,7 @@ import Foundation
 public final class ProgressStore: Sendable {
     /// Marks the file as Lacuna's: "LCNA".
     static let application = 0x4C43_4E41
-    static let version = 1
+    static let version = 2
 
     static let schema = """
     CREATE TABLE answer (id INTEGER PRIMARY KEY, word TEXT NOT NULL, kind INTEGER NOT NULL, right INTEGER NOT NULL, hard INTEGER NOT NULL,
@@ -14,7 +14,8 @@ public final class ProgressStore: Sendable {
     CREATE TABLE mark (word TEXT PRIMARY KEY, mark INTEGER NOT NULL) WITHOUT ROWID;
     CREATE TABLE result (id INTEGER PRIMARY KEY, test TEXT NOT NULL, at REAL NOT NULL, seconds REAL NOT NULL, right INTEGER NOT NULL, asked INTEGER NOT NULL,
       low REAL, high REAL, missed TEXT NOT NULL);
-    CREATE TABLE day (day REAL PRIMARY KEY, known REAL NOT NULL, low REAL NOT NULL, high REAL NOT NULL, mastered INTEGER NOT NULL, learning INTEGER NOT NULL) WITHOUT ROWID;
+    CREATE TABLE day (day REAL PRIMARY KEY, known REAL NOT NULL, low REAL NOT NULL, high REAL NOT NULL, mastered INTEGER NOT NULL, learning INTEGER NOT NULL,
+      scale INTEGER NOT NULL DEFAULT 1) WITHOUT ROWID;
     CREATE TABLE setting (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
     """
 
@@ -34,6 +35,17 @@ public final class ProgressStore: Sendable {
             }
         }
         try Self.check(database)
+        if version == 1 {
+            // The level counted the Core set only. Those days stay in the file, but they cannot stand in one chart with days that count every word.
+            try database.transaction {
+                try database.execute("ALTER TABLE day ADD COLUMN scale INTEGER NOT NULL DEFAULT 1; PRAGMA user_version = 2")
+                // the sets that were chosen by default did not hold every word
+                if var settings = try value(Settings.self, for: "settings"), settings.tiers == [.core, .more] {
+                    settings.tiers = Set(Tier.allCases)
+                    try set(settings, for: "settings")
+                }
+            }
+        }
     }
 
     /// Throws unless this is a whole file of ours that this version of the app can read.
@@ -69,7 +81,7 @@ public final class ProgressStore: Sendable {
             try database.run("INSERT INTO result (test, at, seconds, right, asked, low, high, missed) VALUES (?,?,?,?,?,?,?,?)", .text(r.test), .date(r.date), .real(r.seconds), .int(r.right),
                              .int(r.asked), Value(r.low), Value(r.high), .text(r.missed.joined(separator: "\n")))
         case .day(let note):
-            try database.run("INSERT OR REPLACE INTO day VALUES (?,?,?,?,?,?)", .date(note.day), .real(note.known), .real(note.low), .real(note.high), .int(note.mastered), .int(note.learning))
+            try database.run("INSERT OR REPLACE INTO day VALUES (?,?,?,?,?,?,2)", .date(note.day), .real(note.known), .real(note.low), .real(note.high), .int(note.mastered), .int(note.learning))
         case .settings(let settings): try set(settings, for: "settings")
         case .session(let session): try set(session, for: "session")
         case .quota(let quota): try set(quota, for: "quota")
@@ -121,7 +133,7 @@ public final class ProgressStore: Sendable {
     }
 
     public func days() throws -> [DayNote] {
-        try database.rows("SELECT day, known, low, high, mastered, learning FROM day ORDER BY day") {
+        try database.rows("SELECT day, known, low, high, mastered, learning FROM day WHERE scale = 2 ORDER BY day") {
             DayNote(day: $0.date(0), known: $0.real(1), low: $0.real(2), high: $0.real(3), mastered: $0.int(4), learning: $0.int(5))
         }
     }

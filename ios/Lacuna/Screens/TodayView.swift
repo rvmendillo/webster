@@ -102,14 +102,15 @@ struct KnownCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Heading("Word families you know")
+            Heading("Your level, of all words")
             if hasLevel {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(today.known).font(.serif(.title, .bold)).foregroundStyle(Color.brand(.ink)).accessibilityIdentifier("known")
+                    Text(today.level).font(.serif(.title, .bold)).foregroundStyle(Color.brand(.ink)).accessibilityIdentifier("grade")
+                    Text("\(today.known) word families").font(.headline).foregroundStyle(Color.brand(.ink)).accessibilityIdentifier("known")
                     Text(today.knownRange).font(.subheadline).foregroundStyle(Color.brand(.quiet))
                 }
             } else {
-                Text("The Level test will tell you, in about two minutes.").foregroundStyle(Color.brand(.quiet))
+                Text("The Level test will tell you, in about ten minutes.").foregroundStyle(Color.brand(.quiet))
             }
             Divider()
             Heading("Your list")

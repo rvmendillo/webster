@@ -9,7 +9,7 @@ final class LexiconTests: XCTestCase {
         XCTAssertEqual(lexicon.ids, 1...lexicon.count)
         XCTAssertFalse(lexicon.version.isEmpty)
         XCTAssertEqual(lexicon.counts.values.reduce(0) { $0 + $1.words }, lexicon.count)
-        XCTAssertEqual(lexicon.counts[.core]?.families, Words.bank.total)
+        XCTAssertEqual(lexicon.counts.values.reduce(0) { $0 + $1.families }, Words.bank.total, "the level counts every set")
         XCTAssertGreaterThan(lexicon.counts[.core]?.families ?? 0, 50_000)
         XCTAssertGreaterThanOrEqual(lexicon.fields.count, 16)
     }
