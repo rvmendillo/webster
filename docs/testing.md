@@ -16,6 +16,16 @@ The UI tests are three groups, each on an iPhone and an iPad simulator: `FlowTes
 
 The compiler makes a function of every fallback after `??`. Those that cannot occur are counted and printed by the coverage gate, but do not fail it.
 
+### What the accessibility audit leaves out
+
+`AuditTests` fails for everything that Apple's audit finds, except:
+
+| Left out | Why |
+|---|---|
+| The system's navigation bar, tab bar, search field and keyboard | Apple draws them. The button at the lower edge ("Next", "Got it") is audited itself, but not what it covers. |
+| What those bars cover at that moment, and 16 points beyond their edge (60 above the keyboard) | Their glass blurs the text under it. The same text is audited where it is free. |
+| Findings that name no element | There is nothing to look at. |
+
 ## Accuracy of the Level test
 
 1,000 simulated learners took each test: honest ones, careless ones who tap words they do not know, and learners whose knowledge does not follow the model.
@@ -49,6 +59,7 @@ One reader, the author of the build, on 23 December 2026. A fault is a question 
 |---|---|---|---|
 | Words, six kinds of question | 84 | 2 (2%) | none |
 | Fill the gap, Which meaning, Right use | about 60 | 3 (5%) | none |
+| Synonym and Odd one out, made again on 24 December after three causes were fixed | 56 | 3 (5%) | none: *malleable* asks for *tensile*, *hoecake* also fits *griddlecake*, *bad* counts as a synonym of *high-risk* |
 | New members of families | 75 | 3 (4%) | the causes were fixed |
 | Main meanings of the words that learners meet first | about 1,700 | about 60 (4%) | the right meaning was chosen in `data/meanings.tsv` |
 | First 200 study words of a middling learner | 200 | 0 because of a name or an inflected form | |

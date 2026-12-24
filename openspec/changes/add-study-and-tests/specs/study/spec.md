@@ -64,3 +64,7 @@ Progress SHALL be saved to one `.lacuna` file and restored from it. A damaged or
 #### Scenario: A damaged file
 - **WHEN** a file with missing bytes is restored
 - **THEN** it SHALL be refused with a message, and nothing SHALL change
+
+#### Scenario: A good file
+- **WHEN** the user says yes to replacing the progress
+- **THEN** the progress of the file SHALL be there, and every screen SHALL show its numbers without a new start

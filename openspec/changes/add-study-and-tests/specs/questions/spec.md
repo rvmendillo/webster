@@ -8,11 +8,19 @@ The app SHALL ask: Meaning, Reverse, Synonym, Opposite, Odd one out, Word parts,
 - **THEN** that kind SHALL NOT be offered for it
 
 ### Requirement: One right answer
-Each question SHALL have exactly one right answer and options that differ. No wrong option SHALL be a synonym or a relative of the right one.
+Each question SHALL have exactly one right answer and options that differ. No wrong option SHALL be a synonym or a relative of the right one. In Synonym and Odd one out, no wrong option SHALL share a synonym with a right one.
 
 #### Scenario: Five thousand of each kind
 - **WHEN** 5,000 questions of each kind are made from random words
 - **THEN** none SHALL break this rule
+
+#### Scenario: The word has several synonyms
+- **WHEN** one synonym has the asked meaning as its own tested meaning and another has it only as a side meaning
+- **THEN** the first SHALL be the right answer, however common the other is
+
+#### Scenario: A definition that fits many words
+- **WHEN** hiding the word leaves only "a native or inhabitant of ▢▢▢"
+- **THEN** that definition SHALL NOT be asked
 
 ### Requirement: No sight of the answer
 A question SHALL NOT show its answer or a member of its family in the prompt, unless every option shares that piece.
