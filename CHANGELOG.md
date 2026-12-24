@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0 (not released)
+## 1.0.0 (preview, not released)
 
 - Level test in a Short and a Full form, with made-up words against over-claiming, and a comparison with exams, school systems and native speakers.
 - Sixteen tests of level, words and context.
