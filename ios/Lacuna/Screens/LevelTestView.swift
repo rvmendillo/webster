@@ -32,6 +32,8 @@ struct LevelTestContent: View {
     let app: AppModel
     let done: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
         switch model.screen {
         case .setup: setup
@@ -77,7 +79,7 @@ struct LevelTestContent: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Tap the words you know").font(.serif(.title2)).foregroundStyle(Color.brand(.ink)).accessibilityAddTraits(.isHeader)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 148), spacing: 10)], spacing: 10) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: textSize.isAccessibilitySize ? 260 : 148), spacing: 10)], spacing: 10) {
                     ForEach(words.indices, id: \.self) { place in
                         let isTapped = model.tapped.contains(place)
                         Button { model.tap(place) } label: {
@@ -107,6 +109,7 @@ struct LevelTestContent: View {
                 .readable(480)
                 .padding()
                 .accessibilityIdentifier("next")
+                .background(Color.brand(.paper).ignoresSafeArea())
         }
         .sensoryFeedback(.selection, trigger: model.tapped)
     }

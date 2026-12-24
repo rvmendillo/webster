@@ -95,6 +95,8 @@ struct GapBar: View {
         .accessibilityElement()
         .accessibilityLabel(label)
         .accessibilityValue(percent(min(1, max(0, value))))
+        .accessibilityRespondsToUserInteraction(false)
+        .contentShape(.accessibility, Rectangle().inset(by: -18)) // a finger that explores the screen finds the thin bar
     }
 }
 

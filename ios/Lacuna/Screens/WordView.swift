@@ -59,7 +59,14 @@ struct WordView: View {
 struct StatusLabel: View {
     let status: Status
 
-    var body: some View { Label(status.title, systemImage: symbol).foregroundStyle(Color.brand(role)) }
+    /// Not a Label: a list puts a wide space between its icon and its text.
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Image(systemName: symbol).accessibilityHidden(true)
+            Text(status.title)
+        }
+        .foregroundStyle(Color.brand(role))
+    }
 
     private var symbol: String {
         switch status {

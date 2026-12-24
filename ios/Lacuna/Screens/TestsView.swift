@@ -36,12 +36,13 @@ struct TestsView: View {
 }
 
 struct TestCard: View {
+    @ScaledMetric(relativeTo: .title2) private var iconWidth = 34
     let test: Test
     let last: TestResult?
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            Image(systemName: test.symbol).font(.title2).foregroundStyle(Color.brand(.amber)).frame(width: 34).accessibilityHidden(true)
+            Image(systemName: test.symbol).font(.title2).foregroundStyle(Color.brand(.amber)).frame(width: iconWidth).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(test.title).font(.headline).foregroundStyle(Color.brand(.ink))
                 Text(test.summary).font(.subheadline).foregroundStyle(Color.brand(.quiet)).multilineTextAlignment(.leading)

@@ -22,11 +22,20 @@ struct Driver {
         return found
     }
 
-    /// Taps an element, and scrolls to it first when it is below.
+    /// Taps an element, and scrolls to it first. A lazy grid does not have an element before it is near the screen.
     func tap(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
-        let found = see(id, file: file, line: line)
-        for _ in 0..<12 where !found.isHittable { app.swipeUp() }
-        found.tap()
+        let found = element(id)
+        _ = found.waitForExistence(timeout: 10)
+        for _ in 0..<12 where !isFree(found) { app.swipeUp() }
+        for _ in 0..<14 where !isFree(found) { app.swipeDown() }
+        see(id, 5, file: file, line: line).tap()
+    }
+
+    /// On the screen, and not under the tab bar.
+    private func isFree(_ element: XCUIElement) -> Bool {
+        guard element.exists, element.isHittable else { return false }
+        let bar = app.tabBars.firstMatch
+        return !(bar.exists && bar.isHittable && bar.frame.intersects(element.frame))
     }
 
     func tab(_ name: String, file: StaticString = #filePath, line: UInt = #line) {

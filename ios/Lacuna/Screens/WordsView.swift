@@ -65,24 +65,31 @@ struct WordsView: View {
 }
 
 struct WordRow: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     let row: WordsModel.Row
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline) {
-                    word
-                    Spacer(minLength: 8)
-                    status
-                }
-                VStack(alignment: .leading) {
-                    word
-                    status
+            if textSize.isAccessibilitySize {
+                word
+                status
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline) {
+                        word
+                        Spacer(minLength: 8)
+                        status
+                    }
+                    VStack(alignment: .leading) {
+                        word
+                        status
+                    }
                 }
             }
-            Text(row.definition).font(.subheadline).foregroundStyle(Color.brand(.quiet)).lineLimit(2)
+            Text(row.definition).font(.subheadline).foregroundStyle(Color.brand(.quiet)).lineLimit(textSize.isAccessibilitySize ? 4 : 2)
             if let head = row.head { Text("Family of “\(head)”").font(.footnote).foregroundStyle(Color.brand(.quiet)) }
         }
+        .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
         .accessibilityElement(children: .combine)
     }
 
