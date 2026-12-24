@@ -50,11 +50,21 @@ final class LookTests: XCTestCase {
     /// Fails for every problem that Apple's audit finds, except text that the system itself draws in its bars.
     @MainActor
     private func audit(_ d: Driver, _ place: String) throws {
-        try d.app.performAccessibilityAudit(for: [.contrast, .elementDetection, .hitRegion, .sufficientElementDescription, .textClipped, .trait]) { issue in
-            guard let element = issue.element else { return true }
-            if [.navigationBar, .tabBar, .searchField, .keyboard, .key].contains(element.elementType) { return true }
-            XCTContext.runActivity(named: "AUDIT \(place): \(issue.compactDescription) | \(element.elementType.rawValue) \(element.identifier) \(element.label.prefix(60))") { _ in }
-            return false
+        // one kind at a time, because a slow simulator does not finish them all before the audit gives up; a kind gets three tries
+        for kind in [XCUIAccessibilityAuditType.contrast, .elementDetection, .hitRegion, .sufficientElementDescription, .textClipped, .trait] {
+            for attempt in 1...3 {
+                do {
+                    try d.app.performAccessibilityAudit(for: kind) { issue in
+                        guard let element = issue.element else { return true }
+                        if [.navigationBar, .tabBar, .searchField, .keyboard, .key].contains(element.elementType) { return true }
+                        print("AUDIT \(place): \(issue.compactDescription) | \(element.elementType.rawValue) \(element.identifier) \(element.label.prefix(60))")
+                        return false
+                    }
+                    break
+                } catch let error as NSError where error.code == -56 && attempt < 3 {
+                    continue // "Audit failed to complete in time"
+                }
+            }
         }
     }
 
