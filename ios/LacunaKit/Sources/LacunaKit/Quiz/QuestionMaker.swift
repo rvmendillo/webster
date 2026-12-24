@@ -22,7 +22,7 @@ public struct QuestionMaker: Sendable {
         case .fillTheGap: fillTheGap(id, &random).map(Question.Body.choice)
         case .whichMeaning: whichMeaning(id, &random).map(Question.Body.choice)
         case .rightUse: rightUse(id, &random).map(Question.Body.choice)
-        case .passage: lexicon.passages(with: id).randomElement(using: &random).flatMap(lexicon.passage).map { .passage(task($0, &random)) }
+        case .passage: lexicon.passages(with: id).randomElement(using: &random).flatMap(lexicon.passage).flatMap { task($0, &random) }.map(Question.Body.passage)
         case .claim, .madeUp: nil
         }
         return body.map { Question(kind: kind, word: id, body: $0) }
@@ -220,24 +220,33 @@ public struct QuestionMaker: Sendable {
     }
 
     public func passage(_ number: Int, _ random: inout some RandomNumberGenerator) -> Question? {
-        lexicon.passage(number).map { Question(kind: .passage, word: $0.gaps[0].word, body: .passage(task($0, &random))) }
+        lexicon.passage(number).flatMap { task($0, &random) }.map { Question(kind: .passage, word: $0.words[0], body: .passage($0)) }
     }
 
-    private func task(_ passage: Passage, _ random: inout some RandomNumberGenerator) -> Question.PassageTask {
+    /// The gaps to fill. A word that also stands somewhere else in the passage can be read off the page, so it gets no gap.
+    static func gaps(of passage: Passage) -> [Passage.Gap] {
+        let starts = Set(passage.gaps.map(\.range.lowerBound))
+        let shown = Set(Masker.tokens(passage.text).filter { !starts.contains($0.range.lowerBound) }.map { $0.text.lowercased() })
+        return passage.gaps.filter { !shown.contains(passage.text.slice($0.range).lowercased()) }
+    }
+
+    private func task(_ passage: Passage, _ random: inout some RandomNumberGenerator) -> Question.PassageTask? {
+        let gaps = Self.gaps(of: passage)
+        guard gaps.count >= 4 else { return nil }
         var pieces: [Question.PassageTask.Piece] = [], end = 0
-        for (i, gap) in passage.gaps.enumerated() {
+        for (i, gap) in gaps.enumerated() {
             pieces += [.text(Self.openArticle(passage.text.slice(end..<gap.range.lowerBound))), .gap(i)]
             end = gap.range.upperBound
         }
         pieces.append(.text(passage.text.slice(end..<passage.text.unicodeScalars.count)))
-        let answers = passage.gaps.map { passage.text.slice($0.range) }
+        let answers = gaps.map { passage.text.slice($0.range) }
         // two extra words, each a wrong option of one of the answers, in the same form
         var extra: [String] = []
-        for gap in passage.gaps.shuffled(using: &random) where extra.count < 2 {
+        for gap in gaps.shuffled(using: &random) where extra.count < 2 {
             let other = lexicon.wrongOptions(for: gap.word).shuffled(using: &random).map { lexicon.spelling(of: $0, as: gap.form) }
             if let word = other.first(where: { !answers.contains($0) && !extra.contains($0) }) { extra.append(word) }
         }
-        return Question.PassageTask(pieces: pieces, answers: answers, words: passage.gaps.map(\.word), bank: (answers + extra).sorted { $0.lowercased() < $1.lowercased() }, credit: passage.credit)
+        return Question.PassageTask(pieces: pieces, answers: answers, words: gaps.map(\.word), bank: (answers + extra).sorted { $0.lowercased() < $1.lowercased() }, credit: passage.credit)
     }
 
     private func credit(_ example: Example) -> String { example.credit ?? example.origin.label }

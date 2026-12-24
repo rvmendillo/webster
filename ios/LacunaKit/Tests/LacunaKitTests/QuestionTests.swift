@@ -172,10 +172,17 @@ final class QuestionTests: XCTestCase {
     func testPassages() {
         var random = SeededGenerator(seed: 6), made = 0
         for number in lexicon.passages(near: 0, limit: 5000).shuffled(using: &random) {
-            guard let question = maker.passage(number, &random), case .passage(let task) = question.body, let passage = lexicon.passage(number) else { return XCTFail("\(number)") }
+            guard let passage = lexicon.passage(number) else { return XCTFail("\(number)") }
+            guard let question = maker.passage(number, &random), case .passage(let task) = question.body else {
+                XCTAssertLessThan(QuestionMaker.gaps(of: passage).count, 4, "\(number)")
+                continue
+            }
             made += 1
             XCTAssertGreaterThanOrEqual(task.answers.count, 4)
             XCTAssertEqual(task.words.count, task.answers.count)
+            XCTAssertEqual(question.word, task.words[0])
+            let shown = task.pieces.flatMap { piece -> [String] in if case .text(let text) = piece { Masker.tokens(text).map { $0.text.lowercased() } } else { [] } }
+            XCTAssertTrue(Set(shown).isDisjoint(with: task.answers.map { $0.lowercased() }), "\(number): the text shows an answer")
             XCTAssertGreaterThan(task.bank.count, task.answers.count, "\(number): extra words")
             XCTAssertTrue(Set(task.answers).isSubset(of: task.bank))
             let whole = task.pieces.map { piece in if case .gap(let i) = piece { task.answers[i] } else if case .text(let text) = piece { text.replacing("a(n) ", with: "") } else { "" } }.joined()
