@@ -249,6 +249,21 @@ import XCTest
         XCTAssertEqual(session.stepsLeft, checks - 1)
     }
 
+    func testASessionThatEndsSomewhereElse() async throws {
+        let world = World(self), app = try world.open()
+        app.teach(Words.id("glacier"))
+        app.study([Words.id("glacier")])
+        let session = SessionModel(app: app)
+        session.question?.answer(right: true)
+        _ = SessionModel(app: app) // no step is left, so this one ends it
+        XCTAssertNil(app.session)
+        XCTAssertNil(session.summary, "the answer is still on the screen")
+        session.next()
+        XCTAssertEqual(session.summary?.right, 0)
+        session.next()
+        XCTAssertNotNil(session.summary)
+    }
+
     func testNotNowTheSound() async throws {
         let world = World(self), (app, session) = try study(world, ["obdurate"], bar: .everything)
         app.add([.meaning, .rightUse, .recall].map { answer("obdurate", $0, true, day(0)) })

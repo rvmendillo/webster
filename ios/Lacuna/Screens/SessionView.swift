@@ -44,14 +44,25 @@ struct Stage<Content: View>: View {
 
 /// A study session.
 struct SessionView: View {
-    @Environment(\.dismiss) private var dismiss
-    @State private var session: SessionModel
+    @State private var session: SessionModel?
     let app: AppModel
 
-    init(app: AppModel) {
-        self.app = app
-        _session = State(initialValue: SessionModel(app: app))
+    init(app: AppModel) { self.app = app }
+
+    var body: some View {
+        Group {
+            if let session { SessionStage(session: session, app: app) } else { Color.clear.paper() }
+        }
+        // Not in the init: that runs again whenever the screen underneath changes, and after the last answer another SessionModel
+        // would end the session while the first one still shows the question.
+        .onAppear { if session == nil { session = SessionModel(app: app) } }
     }
+}
+
+private struct SessionStage: View {
+    @Environment(\.dismiss) private var dismiss
+    let session: SessionModel
+    let app: AppModel
 
     var body: some View {
         // leaving keeps the session, so there is nothing to ask

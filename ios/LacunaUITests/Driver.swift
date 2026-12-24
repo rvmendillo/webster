@@ -80,7 +80,10 @@ struct Driver {
         }
         see("verdict")
         tap("next")
-        return true
+        let isGone = element("verdict").waitForNonExistence(withTimeout: 10)
+        if !isGone { explain("the answered question") }
+        XCTAssertTrue(isGone, "the answered question stays on the screen")
+        return isGone
     }
 
     func shot(_ name: String) {

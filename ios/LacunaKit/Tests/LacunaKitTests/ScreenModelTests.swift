@@ -91,6 +91,9 @@ import XCTest
         XCTAssertTrue(text(app.learner, Words.id("house")).contains("checked in every session"))
         XCTAssertTrue(text(makeLearner([answer("obdurate", .meaning, false, day(0))])).contains("comes with a lesson"))
         XCTAssertTrue(text(makeLearner([answer("obdurate", .meaning, true, day(0)), answer("obdurate", .reverse, true, day(0))])).contains("proved it"))
+        let missed = makeLearner([answer("obdurate", .meaning, false, day(0)), answer("obdurate", .reverse, true, day(0))])
+        XCTAssertEqual(missed.status(of: id), .checking)
+        XCTAssertTrue(text(missed).contains("comes with a lesson"), "one right answer does not take a missed word off the list")
         var claimed = app.learner
         let near = claimed.lexicon.ids.first { claimed.isStudied($0) && claimed.belief($0) < 0.94 && claimed.belief($0) > 0.85 }!
         _ = claimed.add(answer(claimed.lexicon.text(near), .claim, true, day(0)))

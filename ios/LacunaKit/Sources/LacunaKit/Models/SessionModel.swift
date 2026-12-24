@@ -23,7 +23,7 @@ public final class SessionModel {
     public private(set) var screen: Screen
     @ObservationIgnored private let app: AppModel
 
-    /// Goes on with the open session of the app.
+    /// Goes on with the open session of the app. A session with no steps left is ended here, so there must be only one of these for a session.
     public init(app: AppModel) {
         self.app = app
         screen = .summary(Summary(right: 0, wrong: 0, found: [], taught: [], seconds: 0, waiting: 0))
@@ -97,7 +97,12 @@ public final class SessionModel {
     }
 
     private func finish() {
-        guard let session = app.session else { return }
+        guard let session = app.session else {
+            // it was ended somewhere else, so there is nothing left to count, but the last question must not stay for ever
+            if case .summary = screen { return }
+            screen = .summary(Summary(right: 0, wrong: 0, found: [], taught: [], seconds: 0, waiting: app.learner.due(app.now).count))
+            return
+        }
         let ids = { (words: [String]) in words.compactMap(self.app.lexicon.number) }
         screen = .summary(Summary(right: session.right, wrong: session.wrong, found: ids(session.found), taught: ids(session.taught), seconds: max(0, app.now.timeIntervalSince(session.started)),
                                   waiting: app.learner.due(app.now).count))

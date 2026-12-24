@@ -64,7 +64,7 @@ extension Learner {
     /// Where a word stands, and why, in a sentence or two.
     public func explanation(of id: WordID, _ now: Date) -> String {
         switch status(of: id) {
-        case .new where isCertainGap(id): return "You did not know it, so it is on your list and comes with a lesson."
+        case .new where isCertainGap(id), .checking where isCertainGap(id): return "You did not know it, so it is on your list and comes with a lesson."
         case .new where level.answers == 0: return "Take the Level test, and Lacuna will know whether to ask you this word."
         case .new: return "People at your level know it \(percent(belief(id))) of the time. It will be checked before it is taught."
         case .checking: return "One more right answer takes it off your list."
