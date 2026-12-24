@@ -7,8 +7,8 @@
 - [ ] 1.4 Time limits
 
 ## 2. Release
-- [ ] 2.1 Unsigned IPA from CI
-- [ ] 2.2 Install guide, user guide, security, testing, brand
+- [x] 2.1 Unsigned IPA from CI
+- [x] 2.2 Install guide, user guide, security, testing, brand
 - [ ] 2.3 `CHANGELOG.md` with 1.0.0
 
 ## 3. Gates

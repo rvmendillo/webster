@@ -22,6 +22,7 @@ data/build.py  ->  data/lexicon.sqlite.xz  ->  ios/bootstrap.sh  ->  Lacuna.app/
 | &nbsp;&nbsp;`Quiz/` | The twelve question types and their marking. |
 | &nbsp;&nbsp;`Progress/` | The user's answers, cards, settings and backups. |
 | &nbsp;&nbsp;`MerriamWebster/` | The API client: one request per tap, daily counter, reply parsing. |
+| &nbsp;&nbsp;`Brand/` | The colours, with their contrast tested, and the logo as a path. |
 | &nbsp;&nbsp;`Models/` | Observable view models, one per screen, so that screen behaviour is tested without a simulator. |
 | `ios/Lacuna` | SwiftUI views, brand, and the few things only iOS has: Keychain, speech, notifications, file picker. |
 | `ios/LacunaUITests` | Flows, screenshots and accessibility audits on iPhone and iPad. |
@@ -34,6 +35,7 @@ data/build.py  ->  data/lexicon.sqlite.xz  ->  ios/bootstrap.sh  ->  Lacuna.app/
 - **The word database is opened read-only and immutable** from the app bundle. It is never copied.
 - **Randomness is injected.** Every shuffle and pick takes a generator, so tests are repeatable.
 - **The clock is injected** for the same reason.
+- **`UITests` is a build configuration of its own.** It alone holds the prepared learner, the made-up Merriam-Webster replies and the other launch arguments of the UI tests, so the app that is installed has none of them.
 - **No widgets, no App Groups, no iCloud entitlement.** The owner installs an unsigned app with a free Apple ID, which cannot use them.
 
 The word database is described in [data sources](data-sources.md), the level and study methods in `specs/002-level-and-gaps/plan.md` and `specs/003-study-and-tests/plan.md`.

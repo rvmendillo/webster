@@ -1,7 +1,7 @@
 # Tasks
 
 ## 1. Brand and shell
-- [ ] 1.1 Mark, icons, colours, type; contrast test
+- [x] 1.1 Mark, icons, colours, type; contrast test
 - [ ] 1.2 Project, tabs, onboarding, Today, session
 
 ## 2. Tests and words
@@ -14,11 +14,11 @@
 - [ ] 3.2 Settings, reminder, backup, sources
 
 ## 4. Proof
-- [ ] 4.1 View models at 100% of lines
-- [ ] 4.2 The app compiles and runs on the macOS runner
+- [x] 4.1 View models at 100% of lines
+- [x] 4.2 The app compiles and runs on the macOS runner
 
 ## 5. Documents
-- [ ] 5.1 `docs/brand.md`, `docs/user-guide.md`, `docs/decisions.md`, `CHANGELOG.md`
+- [x] 5.1 `docs/brand.md`, `docs/user-guide.md`, `docs/decisions.md`, `CHANGELOG.md`
 
 ## 6. Gates
 - [ ] 6.1 Process tests, OpenSpec, package tests, coverage gate and iOS build pass
