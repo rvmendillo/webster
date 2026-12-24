@@ -4,7 +4,7 @@ name: iOS
 
 on:
   push:
-    branches: [main, 'claude/**']
+    branches: [main] # the pull request covers every other branch
     paths: ['ios/**', 'data/lexicon.sqlite.xz', '.github/workflows/ios.yml']
   pull_request:
     branches: [main]
@@ -57,9 +57,9 @@ jobs:
 
   ui:
     needs: build
-    # Apple-silicon runners: a simulator on Intel is too slow for the accessibility audit.
-    runs-on: macos-26
-    timeout-minutes: 90
+    # Intel: slower, but GitHub cancels jobs for Apple silicon when it has no machine free.
+    runs-on: macos-26-intel
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
