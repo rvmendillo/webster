@@ -14,7 +14,13 @@ struct LacunaApp: App {
     }
 
     var body: some Scene {
-        WindowGroup { RootView(opening: opening).tint(.brand(.amber)) }
+        WindowGroup {
+            RootView(opening: opening)
+                .tint(.brand(.amber))
+                #if UITESTS
+                .preferredColorScheme(Rehearsal.isDark ? .dark : nil)
+                #endif
+        }
     }
 }
 

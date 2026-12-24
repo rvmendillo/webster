@@ -7,8 +7,7 @@ final class LookTests: XCTestCase {
     @MainActor
     private func look(_ name: String, _ arguments: [String] = [], dark: Bool = false) {
         let d = Driver(self)
-        XCUIDevice.shared.appearance = dark ? .dark : .light
-        d.app.launchArguments = ["-fresh", "-learner", "-key"] + arguments
+        d.app.launchArguments = ["-fresh", "-learner", "-key"] + (dark ? ["-dark"] : []) + arguments
         d.app.launch()
         for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
             XCUIDevice.shared.orientation = orientation

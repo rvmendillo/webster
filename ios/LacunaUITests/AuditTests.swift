@@ -7,8 +7,7 @@ final class AuditTests: XCTestCase {
     @MainActor
     private func check(_ name: String, _ arguments: [String] = [], dark: Bool = false) throws {
         let d = Driver(self)
-        XCUIDevice.shared.appearance = dark ? .dark : .light
-        d.app.launchArguments = ["-fresh", "-learner", "-key"] + arguments
+        d.app.launchArguments = ["-fresh", "-learner", "-key"] + (dark ? ["-dark"] : []) + arguments
         d.app.launch()
         for (tab, sign) in [("Today", "known"), ("Words", "filter"), ("Progress", "share"), ("Tests", "test-level")] {
             d.tab(tab)

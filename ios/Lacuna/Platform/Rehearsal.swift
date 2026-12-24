@@ -7,11 +7,13 @@ import LacunaKit
 /// -fresh            forget all progress first
 /// -learner          prepared progress: a level, some taught words, a few days of use
 /// -day N            the clock is N days ahead
+/// -dark             dark, whatever the simulator says
 /// -key              a key is saved, and Merriam-Webster is played by made-up replies
 @MainActor
 enum Rehearsal {
     static var backup: URL?
     private static let arguments = ProcessInfo.processInfo.arguments
+    static var isDark: Bool { arguments.contains("-dark") }
 
     static func opening() -> Opening {
         let folder = URL.applicationSupportDirectory.appendingPathComponent("Rehearsal", isDirectory: true), file = folder.appendingPathComponent("progress.sqlite")
