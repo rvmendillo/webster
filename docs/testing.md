@@ -12,6 +12,8 @@
 | `LacunaKit`: 171 tests, every line and every written function | `swift test … && python3 scripts/coverage-gate.py` | Linux, CI |
 | The app: compile, unsigned IPA, UI tests on iPhone and iPad | `.github/workflows/ios.yml` | macOS, CI |
 
+The UI tests are three groups, each on an iPhone and an iPad simulator: `FlowTests` (what a user does), `LookTests` (pictures of every screen in both orientations, light, dark, largest text) and `AuditTests` (Apple's accessibility audit).
+
 The compiler makes a function of every fallback after `??`. Those that cannot occur are counted and printed by the coverage gate, but do not fail it.
 
 ## Accuracy of the Level test
