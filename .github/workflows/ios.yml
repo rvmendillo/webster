@@ -86,7 +86,7 @@ jobs:
           set -o pipefail
           xcodebuild -project Lacuna.xcodeproj -scheme Lacuna -destination "id=$udid" -only-testing:LacunaUITests/${{ matrix.tests }} \
             -resultBundlePath "$RUNNER_TEMP/ui.xcresult" CODE_SIGNING_ALLOWED=NO test > "$RUNNER_TEMP/ui.log" 2>&1 \
-            || { grep -E "error:|AUDIT|Test Case.*(failed|passed)" "$RUNNER_TEMP/ui.log" | sort -u | head -80; tail -5 "$RUNNER_TEMP/ui.log"; exit 1; }
+            || { grep -E "error:|encountered an error|AUDIT|Test Case.*(failed|passed)" "$RUNNER_TEMP/ui.log" | sort -u | head -120 || true; tail -40 "$RUNNER_TEMP/ui.log"; exit 1; }
           grep -E "Test Case.*passed|AUDIT|FIRST SCREEN" "$RUNNER_TEMP/ui.log"
       - name: Take the screenshots out
         if: always()
