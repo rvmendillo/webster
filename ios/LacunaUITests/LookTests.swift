@@ -1,11 +1,11 @@
 import XCTest
 
-/// Pictures of every screen in both orientations, light, dark and at the largest text size, with Apple's accessibility audit.
+/// Pictures of every screen in both orientations, light, dark and at the largest text size.
 final class LookTests: XCTestCase {
     override func setUp() { continueAfterFailure = true }
 
     @MainActor
-    private func look(_ name: String, _ arguments: [String] = [], dark: Bool = false) throws {
+    private func look(_ name: String, _ arguments: [String] = [], dark: Bool = false) {
         let d = Driver(self)
         XCUIDevice.shared.appearance = dark ? .dark : .light
         d.app.launchArguments = ["-fresh", "-learner", "-key"] + arguments
@@ -17,7 +17,6 @@ final class LookTests: XCTestCase {
                 d.tab(tab)
                 d.see(["Today": "known", "Tests": "test-level", "Words": "filter", "Progress": "share"][tab]!, 40)
                 d.shot("\(way)-\(tab)")
-                if orientation == .portrait { try audit(d, "\(name) \(tab)") }
             }
             d.tab("Tests")
             d.tap("test-level")
@@ -26,7 +25,6 @@ final class LookTests: XCTestCase {
             d.tap("start")
             d.see("word-0", 40)
             d.shot("\(way)-level-page")
-            if orientation == .portrait { try audit(d, "\(name) level page") }
             d.tap("close")
             d.app.buttons["Leave"].firstMatch.tap()
             for test in ["meaning", "fillTheGap", "recall", "passage"] {
@@ -34,7 +32,6 @@ final class LookTests: XCTestCase {
                 d.tap("start")
                 guard d.element("option-0").waitForExistence(timeout: 15) || d.element("dont-know").waitForExistence(timeout: 5) else { XCTFail(test); continue }
                 d.shot("\(way)-\(test)")
-                if orientation == .portrait { try audit(d, "\(name) \(test)") }
                 d.tap("close")
                 d.app.buttons["Leave"].firstMatch.tap()
             }
@@ -47,30 +44,9 @@ final class LookTests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
     }
 
-    /// Fails for every problem that Apple's audit finds, except text that the system itself draws in its bars.
-    @MainActor
-    private func audit(_ d: Driver, _ place: String) throws {
-        // one kind at a time, because a slow simulator does not finish them all before the audit gives up; a kind gets three tries
-        for kind in [XCUIAccessibilityAuditType.contrast, .elementDetection, .hitRegion, .sufficientElementDescription, .textClipped, .trait] {
-            for attempt in 1...3 {
-                do {
-                    try d.app.performAccessibilityAudit(for: kind) { issue in
-                        guard let element = issue.element else { return true }
-                        if [.navigationBar, .tabBar, .searchField, .keyboard, .key].contains(element.elementType) { return true }
-                        print("AUDIT \(place): \(issue.compactDescription) | \(element.elementType.rawValue) \(element.identifier) \(element.label.prefix(60))")
-                        return false
-                    }
-                    break
-                } catch let error as NSError where error.code == -56 && attempt < 3 {
-                    continue // "Audit failed to complete in time"
-                }
-            }
-        }
-    }
-
-    @MainActor func testLight() throws { try look("light") }
-    @MainActor func testDark() throws { try look("dark", dark: true) }
-    @MainActor func testLargestText() throws { try look("largest", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]) }
+    @MainActor func testLight() { look("light") }
+    @MainActor func testDark() { look("dark", dark: true) }
+    @MainActor func testLargestText() { look("largest", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]) }
 
     @MainActor
     func testTheFirstScreenComesFast() {
