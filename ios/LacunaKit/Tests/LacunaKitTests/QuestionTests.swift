@@ -30,6 +30,12 @@ final class QuestionTests: XCTestCase {
 
     private func related(_ a: WordID, _ b: WordID) -> Bool { lexicon.head(a) == lexicon.head(b) || linked(a, .synonym).contains(b) || linked(b, .synonym).contains(a) }
 
+    /// Related, or both linked to the same third word.
+    private func close(_ a: WordID, _ b: WordID) -> Bool {
+        let (one, two) = (Set((linked(a, .synonym).union([a])).map(lexicon.head)), Set((linked(b, .synonym).union([b])).map(lexicon.head)))
+        return !one.isDisjoint(with: two)
+    }
+
     private func word(_ option: Question.Option) -> WordID { lexicon.number(of: option.text) ?? 0 }
 
     func testMeaning() {
@@ -62,7 +68,16 @@ final class QuestionTests: XCTestCase {
             if !linked(id, .synonym).contains(right) { return "not a synonym" }
             if lexicon.head(right) == lexicon.head(id) { return "a relative" }
             let wrong = choice.options.indices.filter { $0 != choice.answer }.map { word(choice.options[$0]) }
-            return wrong.contains { related(id, $0) || related(right, $0) } ? "a wrong word means the same" : nil
+            return wrong.contains { related(id, $0) || close(right, $0) } ? "a wrong word means the same" : nil
+        }
+    }
+
+    /// "Get" can mean "to begin", but that is not what it is asked for. "Start" is, so it comes first although "get" is the commoner word.
+    func testSynonymsThatMeanItFirst() {
+        var random = SeededGenerator(seed: 8)
+        for (word, best) in [("begin", "start"), ("choose", "select"), ("answer", "reply"), ("battle", "conflict")] {
+            guard case .choice(let choice) = maker.make(.synonym, for: Words.id(word), &random)?.body else { XCTFail(word); continue }
+            XCTAssertEqual(choice.options[choice.answer].text, best, word)
         }
     }
 
@@ -80,7 +95,7 @@ final class QuestionTests: XCTestCase {
             let odd = word(choice.options[choice.answer]), friends = choice.options.indices.filter { $0 != choice.answer }.map { word(choice.options[$0]) }
             if !friends.contains(id) || friends.count != 3 { return "the word itself is missing" }
             if friends.contains(where: { $0 != id && !related(id, $0) }) { return "a friend is not related" }
-            return friends.contains { related(odd, $0) } ? "the odd one belongs" : nil
+            return friends.contains { $0 == id ? related(odd, $0) : close(odd, $0) } ? "the odd one belongs" : nil
         }
     }
 

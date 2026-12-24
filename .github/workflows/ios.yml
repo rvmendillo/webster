@@ -59,7 +59,7 @@ jobs:
     needs: build
     # Apple silicon: simulators on Intel are so slow that every query times out. Only two jobs, because few of these machines are free.
     runs-on: macos-26
-    timeout-minutes: 180
+    timeout-minutes: 240
     strategy:
       fail-fast: false
       matrix:
@@ -85,9 +85,10 @@ jobs:
           xcrun simctl bootstatus "$udid" -b && sleep 60
           set -o pipefail
           xcodebuild -project Lacuna.xcodeproj -scheme Lacuna -destination "id=$udid" \
-            -resultBundlePath "$RUNNER_TEMP/ui.xcresult" CODE_SIGNING_ALLOWED=NO test > "$RUNNER_TEMP/ui.log" 2>&1 \
-            || { grep -E "error:|encountered an error|AUDIT|Test Case.*(failed|passed)" "$RUNNER_TEMP/ui.log" | sort -u | head -120 || true; tail -40 "$RUNNER_TEMP/ui.log"; exit 1; }
-          grep -E "Test Case.*passed|AUDIT|FIRST SCREEN" "$RUNNER_TEMP/ui.log"
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 2400 -maximum-test-execution-time-allowance 2400 \
+            -resultBundlePath "$RUNNER_TEMP/ui.xcresult" CODE_SIGNING_ALLOWED=NO test 2>&1 \
+            | tee "$RUNNER_TEMP/ui.log" | grep --line-buffered -E "error:|encountered an error|AUDIT|TREE|FIRST SCREEN|Test Case.*(failed|passed)" \
+            || { tail -40 "$RUNNER_TEMP/ui.log"; exit 1; }
       - name: What the app does when nobody touches it
         if: always()
         run: |

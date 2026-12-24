@@ -79,12 +79,11 @@ public final class SettingsModel {
 
     public func forgetCandidate() { candidate = nil }
 
-    /// Replaces all progress by the checked backup.
-    public func restore() async {
-        guard let url = candidate?.url else { return }
+    /// Replaces all progress by a checked backup. The caller names it, because the dialog that asks forgets the candidate as it closes.
+    public func restore(_ chosen: Candidate) async {
         candidate = nil
         do {
-            try app.restore(url)
+            try app.restore(chosen.url)
             message = "Your progress was restored."
             _ = await app.services.reminders.set(app.settings.reminder)
         } catch {

@@ -73,7 +73,10 @@ public struct LevelTest: Sendable {
     /// `excluding`: words that were taught or asked before. `kind`: the first of these kinds in which a word can be asked.
     public init(model: LevelModel, picker: WordPicker, length: Length, excluding: Set<WordID> = [], kind: @escaping @Sendable (WordID, [Kind]) -> Kind?, seed: UInt64) {
         (self.model, self.picker, self.kind, seen) = (model, picker, kind, excluding)
-        (level, self.length, pages, asksQuestions) = (model.level(), length, length.pages, length != .short)
+        // one by one, because Swift 6.4.3 on Linux refuses to set `pages` in the tuple below
+        self.length = length
+        pages = length.pages
+        (level, asksQuestions) = (model.level(), length != .short)
         random = SeededGenerator(seed: seed)
         madeUpWords = picker.lexicon.madeUpWords().shuffled(using: &random)
         step = nextPage() ?? nextQuestion()

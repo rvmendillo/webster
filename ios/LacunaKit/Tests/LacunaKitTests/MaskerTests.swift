@@ -39,6 +39,7 @@ final class MaskerTests: XCTestCase {
     func testWhetherEnoughIsLeft() {
         XCTAssertFalse(Masker.saysEnough("The act of ▢▢▢"))
         XCTAssertFalse(Masker.saysEnough("In a ▢▢▢ manner"))
+        XCTAssertFalse(Masker.saysEnough("A native or inhabitant of ▢▢▢"), "it fits every country")
         XCTAssertTrue(Masker.saysEnough("A ▢▢▢ that is used to mark a grave"))
     }
 

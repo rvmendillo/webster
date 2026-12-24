@@ -247,7 +247,7 @@ public final class AppModel {
     private func reopen(_ url: URL) {
         do {
             store = try ProgressStore(url: url)
-            learner = Learner(lexicon: lexicon, bank: bank, calendar: learner.calendar, saved: try store.progress())
+            learner = Learner(lexicon: lexicon, bank: bank, calendar: learner.calendar, saved: try store.progress(), edition: learner.edition + 1) // or the screens would keep the old numbers
             (session, results, days, quota) = (try store.session(), try store.results(), try store.days(), try store.quota())
             (unsaved, overview, notice) = ([], nil, nil)
         } catch {

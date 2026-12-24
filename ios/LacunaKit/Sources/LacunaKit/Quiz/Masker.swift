@@ -23,6 +23,9 @@ struct Masker {
     capacity ability power nature kinds sorts types member members especially typically chiefly generally often sometimes specifically
     """.split(separator: " ").map(String.init))
 
+    /// "A native or inhabitant of ▢▢▢" fits every country.
+    static let people = Set("native natives inhabitant inhabitants resident residents citizen citizens".split(separator: " ").map(String.init))
+
     let lexicon: Lexicon
 
     struct Token: Equatable {
@@ -54,7 +57,7 @@ struct Masker {
     }
 
     /// Whether enough is left of a text to answer a question about it.
-    static func saysEnough(_ text: String) -> Bool { contentWords(text).subtracting(frame).count >= 2 }
+    static func saysEnough(_ text: String) -> Bool { contentWords(text).subtracting(frame).subtracting(people).count >= 2 }
 
     /// The words of a text that give `id` away, each with the piece of spelling it shares with the word.
     func pieces(in text: String, givingAway id: WordID) -> [(token: Token, shared: String)] {

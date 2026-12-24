@@ -37,7 +37,7 @@ struct WordsView: View {
             }
         }
         .navigationTitle(model.filter == .all ? "Words" : model.filter.title)
-        .searchable(text: $model.query, prompt: "Any word, in any form")
+        .searchable(text: $model.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Any word, in any form") // in sight on iPad too
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
         .toolbar {

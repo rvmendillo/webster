@@ -120,12 +120,18 @@ public struct QuestionMaker: Sendable {
                               alsoFit: lexicon.links(of: id).filter { $0.kind == .synonym && $0.sense == sense.id }.map { lexicon.text($0.other) }, note: sense.definition)
     }
 
-    /// Synonyms or opposites of the tested meaning that are not relatives and do not look like the word, the best known first.
+    /// Synonyms or opposites of the tested meaning that are not relatives and do not look like the word. First come those that
+    /// have this meaning themselves when they are tested ("gas" can mean "to boast", but that is not what it is asked for), then the best known.
     private func partners(of id: WordID, _ kind: Link.Kind, sense: Int) -> [WordID] {
         let head = lexicon.head(id)
         var seen: Set<WordID> = [head]
+        func isMutual(_ other: WordID) -> Bool {
+            let test = lexicon.testedSense(other)
+            return lexicon.links(of: other).contains { $0.kind == kind && $0.other == id && $0.sense == test }
+        }
         return lexicon.links(of: id).filter { $0.kind == kind && $0.sense == sense && !lexicon.isOffensive($0.other) }.map(\.other)
-            .sorted { (lexicon.difficulty($0), $0) < (lexicon.difficulty($1), $1) }
+            .map { ($0, isMutual($0) ? 0 : 1) }
+            .sorted { ($0.1, lexicon.difficulty($0.0), $0.0) < ($1.1, lexicon.difficulty($1.0), $1.0) }.map(\.0)
             .filter { other in
                 seen.insert(lexicon.head(other)).inserted && masker.pieces(in: lexicon.text(other), givingAway: id).isEmpty && masker.pieces(in: lexicon.text(id), givingAway: other).isEmpty
                     && (kind == .antonym || !Self.looksAlike(lexicon.text(other), lexicon.text(id)))
@@ -154,10 +160,11 @@ public struct QuestionMaker: Sendable {
         distinct(lexicon.wrongOptions(for: id), from: [id] + others).filter { option in others.allSatisfy { !areRelated(option, $0) } }
     }
 
-    /// Two words of one family, or words that a dictionary links as synonyms, whichever of the two entries says so.
+    /// Two words of one family, words that a dictionary links as synonyms, whichever of the two entries says so, or words that share a synonym.
     private func areRelated(_ a: WordID, _ b: WordID) -> Bool {
         func links(_ x: WordID) -> Set<WordID> { Set(lexicon.links(of: x).filter { $0.kind == .synonym }.map { lexicon.head($0.other) }) }
-        return lexicon.head(a) == lexicon.head(b) || links(a).contains(lexicon.head(b)) || links(b).contains(lexicon.head(a))
+        let (one, two) = (links(a).union([lexicon.head(a)]), links(b).union([lexicon.head(b)]))
+        return !one.isDisjoint(with: two)
     }
 
     /// Without words that are spelled like another one but for a capital: "Saturn" and "saturn".

@@ -29,14 +29,14 @@ final class LookTests: XCTestCase {
             for test in ["meaning", "fillTheGap", "recall", "passage"] {
                 d.tap("test-\(test)")
                 d.tap("start")
-                guard d.element("option-0").waitForExistence(timeout: 15) || d.element("dont-know").waitForExistence(timeout: 5) else { XCTFail(test); continue }
+                guard d.element("dont-know").waitForExistence(timeout: 20) else { XCTFail(test); continue }
                 d.shot("\(way)-\(test)")
                 d.tap("close")
                 d.app.buttons["Leave"].firstMatch.tap()
             }
             d.tab("Today")
             d.tap("settings")
-            d.see("backup")
+            d.see("done") // rows below the edge of the sheet do not exist yet
             d.shot("\(way)-settings")
             d.tap("done")
         }

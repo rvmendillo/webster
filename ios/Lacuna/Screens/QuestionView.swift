@@ -197,8 +197,15 @@ struct OptionsView: View {
             .allowsHitTesting(!question.isAnswered)
             .accessibilityLabel(Spoken.aloud(option.text))
             .accessibilityValue(value(place, option))
-            .accessibilityIdentifier("option-\(place)")
+            .accessibilityIdentifier(identifier(place))
         }
+    }
+
+    private func identifier(_ place: Int) -> String {
+        #if UITESTS
+        if place == choice.answer { return "option-\(place)-right" } // lets a UI test answer like someone who knows the word
+        #endif
+        return "option-\(place)"
     }
 
     private func text(_ option: Question.Option) -> Text {

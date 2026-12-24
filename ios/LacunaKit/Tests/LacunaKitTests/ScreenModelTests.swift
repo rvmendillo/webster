@@ -224,8 +224,6 @@ import XCTest
         let world = World(self), app = try levelled(world), model = SettingsModel(app: app), url = try XCTUnwrap(model.makeBackup())
         addTeardownBlock { try? FileManager.default.removeItem(at: url) }
         XCTAssertNil(model.message)
-        await model.restore()
-        XCTAssertNil(model.message, "nothing was chosen")
         model.check(URL(fileURLWithPath: "/nowhere"))
         XCTAssertEqual(model.message, BackupError.notOurs.message)
         await model.erase()
@@ -236,15 +234,19 @@ import XCTest
         model.forgetCandidate()
         XCTAssertNil(model.candidate)
         model.check(url)
-        await model.restore()
+        let chosen = try XCTUnwrap(model.candidate), edition = app.learner.edition
+        model.forgetCandidate() // the dialog closes before the work begins
+        await model.restore(chosen)
         XCTAssertEqual(model.message, "Your progress was restored.")
         XCTAssertEqual(app.learner.records.count, 41)
+        XCTAssertGreaterThan(app.learner.edition, edition, "the screens work their numbers out again")
         // a file that changes between the check and the yes
         let copy = temporaryFolder().appendingPathComponent("b.lacuna")
         try FileManager.default.copyItem(at: url, to: copy)
         model.check(copy)
+        let gone = try XCTUnwrap(model.candidate)
         try FileManager.default.removeItem(at: copy)
-        await model.restore()
+        await model.restore(gone)
         XCTAssertTrue(model.message?.contains("Your progress is as it was") ?? false)
         XCTAssertEqual(app.learner.records.count, 41)
         // a disk that says no

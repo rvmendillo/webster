@@ -28,10 +28,12 @@ public struct Learner: Sendable {
     }
 
     /// Works everything out from the kept answers. Words that are not in this version of the word database wait in the file.
-    public init(lexicon: Lexicon, bank: WordBank, calendar: Calendar, saved: SavedProgress = SavedProgress()) {
+    /// `edition`: where to count on from, when this learner takes the place of another.
+    public init(lexicon: Lexicon, bank: WordBank, calendar: Calendar, saved: SavedProgress = SavedProgress(), edition: Int = 0) {
         self.lexicon = lexicon
         self.bank = bank
         self.calendar = calendar
+        self.edition = edition
         settings = saved.settings
         for card in saved.cards { if let id = lexicon.number(of: card.word) { cards[id] = card } }
         skipped = Set(saved.marks.filter { $0.value == .skipped }.keys.compactMap(lexicon.number))

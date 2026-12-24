@@ -49,12 +49,11 @@ struct SettingsView: View {
             if choosing == .folder { model.chooseFolder(url) } else { open(url) }
         }
         .fileMover(isPresented: $isSaving, file: backup) { _ in backup = nil }
-        .confirmationDialog("Replace your progress?", isPresented: Binding { model.candidate != nil } set: { if !$0 { model.forgetCandidate() } }, titleVisibility: .visible) {
-            Button("Replace it", role: .destructive) { Task { await model.restore() } }
-        } message: {
-            if let summary = model.candidate?.summary {
-                Text("The backup has \(count(summary.answers, "answer")) and \(count(summary.words, "taught word"))" + (summary.last.map { ", the last one of \($0.formatted(.dateTime.day().month().year()))" } ?? "") + ". What is on this device now will be gone.")
-            }
+        .confirmationDialog("Replace your progress?", isPresented: Binding { model.candidate != nil } set: { if !$0 { model.forgetCandidate() } }, titleVisibility: .visible, presenting: model.candidate) { candidate in
+            Button("Replace it", role: .destructive) { Task { await model.restore(candidate) } }
+        } message: { candidate in
+            let summary = candidate.summary
+            Text("The backup has \(count(summary.answers, "answer")) and \(count(summary.words, "taught word"))" + (summary.last.map { ", the last one of \($0.formatted(.dateTime.day().month().year()))" } ?? "") + ". What is on this device now will be gone.")
         }
         .confirmationDialog("Erase all progress?", isPresented: $isErasing, titleVisibility: .visible) {
             Button("Erase", role: .destructive) { isErasingForSure = true }

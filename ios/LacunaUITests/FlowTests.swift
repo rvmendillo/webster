@@ -37,9 +37,9 @@ final class FlowTests: XCTestCase {
         d.launch()
         XCTAssertEqual(d.see("main-button", 40).label, "Continue")
         d.tap("main-button")
+        // right answers, because every wrong one adds a lesson and another question
         for _ in 0..<120 {
-            if d.element("summary").exists { break }
-            if d.element("option-0").exists || d.element("dont-know").exists { d.answer() } else if d.element("next").exists { d.tap("next") }
+            if d.isAsking { d.answer(right: true) } else if d.element("summary").exists { break } else if d.element("next").exists { d.tap("next") }
         }
         d.see("summary")
         d.shot("summary")
@@ -93,7 +93,7 @@ final class FlowTests: XCTestCase {
         d.launch("-fresh", "-learner", "-key")
         d.tab("Words")
         let search = d.app.searchFields.firstMatch
-        XCTAssertTrue(search.waitForExistence(timeout: 20))
+        XCTAssertTrue(search.waitForExistence(timeout: 20), "the search field")
         search.tap()
         search.typeText("ran")
         d.tap("row-run")
