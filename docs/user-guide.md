@@ -49,4 +49,4 @@ Your level, with its range and its history; how many words were asked and proven
 | Ask offensive words too | They are always in the dictionary, but are asked only with this |
 | Reminder | One notification a day |
 | Backup | One file with all your progress. *Copy to a folder* writes one after every session, for example to iCloud Drive. *Restore a backup* shows what is in a file and asks before it replaces your progress |
-| Erase | Asks twice |
+| Erase | Removes every answer, result and setting on this device. Asks twice |
