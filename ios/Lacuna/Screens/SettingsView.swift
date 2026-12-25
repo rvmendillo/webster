@@ -36,7 +36,16 @@ struct SettingsView: View {
                 official
                 copies
                 about
-                Section { Button("Erase all progress", role: .destructive) { isErasing = true }.accessibilityIdentifier("erase") }
+                Section {
+                    // each question belongs to its own button: it opens from there, and two on one view can get in each other's way
+                    Button("Erase all progress", role: .destructive) { isErasing = true }
+                        .accessibilityIdentifier("erase")
+                        .confirmationDialog("Erase all progress?", isPresented: $isErasing, titleVisibility: .visible) {
+                            Button("Erase", role: .destructive) { isErasingForSure = true }
+                        } message: {
+                            Text("Every answer, result and setting on this device.")
+                        }
+                }
             }
             .scrollContentBackground(.hidden)
             .paper()
@@ -49,17 +58,6 @@ struct SettingsView: View {
             if choosing == .folder { model.chooseFolder(url) } else { open(url) }
         }
         .fileMover(isPresented: $isSaving, file: backup) { _ in backup = nil }
-        .confirmationDialog("Replace your progress?", isPresented: Binding { model.candidate != nil } set: { if !$0 { model.forgetCandidate() } }, titleVisibility: .visible, presenting: model.candidate) { candidate in
-            Button("Replace it", role: .destructive) { Task { await model.restore(candidate) } }
-        } message: { candidate in
-            let summary = candidate.summary
-            Text("The backup has \(count(summary.answers, "answer")) and \(count(summary.words, "taught word"))" + (summary.last.map { ", the last one of \($0.formatted(.dateTime.day().month().year()))" } ?? "") + ". What is on this device now will be gone.")
-        }
-        .confirmationDialog("Erase all progress?", isPresented: $isErasing, titleVisibility: .visible) {
-            Button("Erase", role: .destructive) { isErasingForSure = true }
-        } message: {
-            Text("Every answer, result and setting on this device.")
-        }
         .alert("This cannot be undone", isPresented: $isErasingForSure) {
             Button("Erase everything", role: .destructive) { Task { await model.erase() } }
             Button("Keep it", role: .cancel) {}
@@ -171,6 +169,12 @@ struct SettingsView: View {
                 #endif
             }
             .accessibilityIdentifier("restore")
+            .confirmationDialog("Replace your progress?", isPresented: Binding { model.candidate != nil } set: { if !$0 { model.forgetCandidate() } }, titleVisibility: .visible, presenting: model.candidate) { candidate in
+                Button("Replace it", role: .destructive) { Task { await model.restore(candidate) } }
+            } message: { candidate in
+                let summary = candidate.summary
+                Text("The backup has \(count(summary.answers, "answer")) and \(count(summary.words, "taught word"))" + (summary.last.map { ", the last one of \($0.formatted(.dateTime.day().month().year()))" } ?? "") + ". What is on this device now will be gone.")
+            }
             if let folder = model.folder {
                 LabeledContent("Copies go to", value: folder)
                 Button("Stop copying") { model.chooseFolder(nil) }

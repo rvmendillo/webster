@@ -24,6 +24,7 @@ The compiler makes a function of every fallback after `??`. Those that cannot oc
 |---|---|
 | The system's navigation bar, tab bar, search field and keyboard | Apple draws them. The button at the lower edge ("Next", "Got it") is audited itself, but not what it covers. |
 | What those bars cover at that moment, and beyond their edge: 60 points above the tab bar and the keyboard, 40 below the title, 16 above a button at the bottom | The system dims and blurs the text there. The same text is audited where it is free. |
+| Clipped text on iPad, but for the largest text size | For this the audit changes the text size of the running app. The floating tab bar of iPadOS then lays itself out without end (seen in samples of 25 December 2026), and rows that were not drawn again count as clipped. On iPhone, and on iPad at the largest size, the audit runs and passes. |
 | Findings that name no element | There is nothing to look at. |
 
 ## Accuracy of the Level test
