@@ -95,7 +95,7 @@ struct PromptView: View {
             case .word(let word, let part): Headword(word: word, part: part.label)
             case .definition(let text, let part):
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(Spoken.gaps(text)).font(.title3).accessibilityLabel(Spoken.aloud(text))
+                    Text(Spoken.gaps(text)).font(.title3)
                     Text(part.label).font(.subheadline).foregroundStyle(Color.brand(.quiet))
                 }
             case .sentence(let before, let word, let after, let credit):
@@ -113,7 +113,7 @@ struct PromptView: View {
             }
         case .typed(let task):
             VStack(alignment: .leading, spacing: 6) {
-                Text(Spoken.gaps(task.definition)).font(.title3).accessibilityLabel(Spoken.aloud(task.definition))
+                Text(Spoken.gaps(task.definition)).font(.title3)
                 Text(task.part.label).font(.subheadline).foregroundStyle(Color.brand(.quiet))
             }
         case .passage(let task): PassageView(question: question, task: task)
@@ -156,14 +156,14 @@ struct Headword: View {
 
 /// Hidden words in a definition, for the eye and for the ear.
 enum Spoken {
+    /// Each hidden word is a bar as wide as the word "blank", which stands in it unseen. So VoiceOver reads what is on the screen, and the
+    /// text needs as much room as its label.
     static func gaps(_ text: String) -> AttributedString {
-        var out = AttributedString(text)
-        var start = out.startIndex
-        while let found = out[start...].range(of: "▢▢▢") {
-            out[found].swiftUI.foregroundColor = .brand(.amber)
-            start = found.upperBound
-        }
-        return out
+        var bar = AttributedString("blank")
+        bar.swiftUI.foregroundColor = .brand(.amber)
+        bar.swiftUI.backgroundColor = .brand(.amber)
+        let parts = text.components(separatedBy: "▢▢▢").map { AttributedString($0) }
+        return parts.dropFirst().reduce(parts[0]) { $0 + bar + $1 }
     }
 
     static func aloud(_ text: String) -> String { text.replacingOccurrences(of: "▢▢▢", with: "blank") }
