@@ -131,7 +131,8 @@ struct Driver {
     }
 
     func shot(_ name: String) {
-        let picture = XCTAttachment(screenshot: app.screenshot())
+        // the picture of the app is cut off when the device lies on its side; the one of the screen is whole
+        let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         picture.name = name
         picture.lifetime = .keepAlways
         test.add(picture)
