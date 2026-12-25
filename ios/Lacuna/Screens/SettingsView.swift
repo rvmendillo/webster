@@ -9,6 +9,7 @@ extension UTType {
 /// Everything the user can set.
 struct SettingsView: View {
     private enum Files { case backup, folder }
+    private enum Erasing { case no, asked, askedAgain }
 
     @Environment(\.dismiss) private var dismiss
     @State private var model: SettingsModel
@@ -17,8 +18,7 @@ struct SettingsView: View {
     @State private var isChoosing = false
     @State private var backup: URL?
     @State private var isSaving = false
-    @State private var isErasing = false
-    @State private var isErasingForSure = false
+    @State private var erasing = Erasing.no
     let app: AppModel
 
     init(app: AppModel) {
@@ -190,19 +190,21 @@ struct SettingsView: View {
         .listRowBackground(Color.brand(.card))
     }
 
-    /// Asks twice: once in the page, and once in a dialog. Two dialogs in a row do not work: on iPhone the second one never opened.
+    /// Asks twice, in the page itself. In the UI tests on iPhone, the buttons of a dialog that opened from this list did nothing.
     private var erase: some View {
         Section {
-            if isErasing {
+            switch erasing {
+            case .no:
+                Button("Erase all progress", role: .destructive) { erasing = .asked }.accessibilityIdentifier("erase")
+            case .asked:
                 Text("This erases every answer, result and setting on this device. Make a backup first if you may want them again.").foregroundStyle(Color.brand(.ink))
-                Button("Erase everything", role: .destructive) { isErasingForSure = true }
-                    .accessibilityIdentifier("erase-everything")
-                    .confirmationDialog("This cannot be undone", isPresented: $isErasingForSure, titleVisibility: .visible) {
-                        Button("Erase for good", role: .destructive) { Task { await model.erase() } }
-                    }
-                Button("Keep my progress") { isErasing = false }
-            } else {
-                Button("Erase all progress", role: .destructive) { isErasing = true }.accessibilityIdentifier("erase")
+                Button("Erase everything", role: .destructive) { erasing = .askedAgain }.accessibilityIdentifier("erase-everything")
+                Button("Keep my progress") { erasing = .no }
+            case .askedAgain:
+                Text("This cannot be undone. Are you sure?").foregroundStyle(Color.brand(.ink))
+                // the safe answer stands where the last button was, so a second tap by mistake erases nothing
+                Button("Keep my progress") { erasing = .no }
+                Button("Erase for good", role: .destructive) { Task { await model.erase() } }.accessibilityIdentifier("erase-for-good")
             }
         }
         .listRowBackground(Color.brand(.card))
