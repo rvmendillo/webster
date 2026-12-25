@@ -58,7 +58,9 @@ final class AuditTests: XCTestCase {
         // For clipped text the audit changes the text size of the running app. On iPad the system's own floating tab bar can then work without
         // end, so there only the screens without that bar are audited, at the largest size. The pictures of LookTests show the others.
         let hasTabBar = ["Today", "Words", "Progress", "Tests"].contains { place.contains($0) }
-        if UIDevice.current.userInterfaceIdiom == .phone || place.hasPrefix("largest") && !hasTabBar { kinds.append(.textClipped) }
+        // With the keyboard on the screen, larger text grows down behind it and counts as clipped. There the largest size itself is audited.
+        let isSmallAboveKeyboard = d.app.keyboards.firstMatch.exists && !place.hasPrefix("largest")
+        if !isSmallAboveKeyboard, UIDevice.current.userInterfaceIdiom == .phone || place.hasPrefix("largest") && !hasTabBar { kinds.append(.textClipped) }
         for kind in kinds {
             print("\nAUDIT NOW \(place): \(kind.rawValue)") // the last of these in the log names the audit that never came back
             var found = try problems(d, kind, in: free)

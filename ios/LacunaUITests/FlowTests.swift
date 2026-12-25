@@ -147,9 +147,7 @@ final class FlowTests: XCTestCase {
         d.tap("backup")
         d.tap("erase")
         d.tap("erase-everything")
-        let sure = d.app.buttons["Erase for good"].firstMatch
-        if !sure.waitForExistence(timeout: 15) { d.explain("the last question before erasing") }
-        sure.tap()
+        d.tap("erase-for-good")
         // without progress the app starts from the beginning
         d.see("next", 40)
         for _ in 0..<4 { d.tap("next") }
