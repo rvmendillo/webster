@@ -50,7 +50,7 @@ extension Learner {
     static let checksPerSession = 5
 
     /// Fits the chosen minutes: reviews first, then new words, then checks of words that were assumed known.
-    public func plan(_ now: Date, minutes: Int? = nil, seed: UInt64) -> Plan {
+    public func plan(_ now: Date, minutes: Int? = nil, seed: UInt64, gaps: [WordID]? = nil) -> Plan {
         var random = SeededGenerator(seed: seed)
         let budget = Double(minutes ?? settings.minutes) * 60
         let checks = unproven(min(Self.checksPerSession, max(1, Int(budget / 180))), &random)
@@ -61,7 +61,7 @@ extension Learner {
         var new: [WordID] = []
         if reviews.count == due.count, seconds < budget {
             let proofs = max(2, settings.bar.skills.count)
-            for id in gaps() {
+            for id in gaps ?? self.gaps() {
                 let cost = pace.newWord(chance: belief(id), isCertain: isCertainGap(id), proofs: proofs)
                 guard seconds + cost / 2 < budget else { break }
                 new.append(id)

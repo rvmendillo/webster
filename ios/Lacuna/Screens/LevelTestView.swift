@@ -36,6 +36,8 @@ struct LevelTestContent: View {
     let done: () -> Void
 
     @Environment(\.dynamicTypeSize) private var textSize
+    /// The page whose button may be tapped. A double tap on one page must not say "none of these" about the next.
+    @State private var ready = ""
 
     var body: some View {
         switch model.screen {
@@ -107,12 +109,16 @@ struct LevelTestContent: View {
             .readable(900)
         }
         .safeAreaInset(edge: .bottom) {
-            Button(model.tapped.isEmpty ? "I know none of these" : "I know \(model.tapped.count == 1 ? "this one" : "these \(model.tapped.count)")") { Task { await model.finishPage() } }
+            Button(model.tapped.isEmpty ? "I know none of these" : "I know \(model.tapped.count == 1 ? "this one" : "these \(model.tapped.count)")") { if ready == model.place { Task { await model.finishPage() } } }
                 .buttonStyle(MainButton())
                 .readable(480)
                 .padding()
                 .accessibilityIdentifier("next")
                 .background(Color.brand(.paper).ignoresSafeArea())
+        }
+        .task(id: model.place) {
+            try? await Task.sleep(for: .milliseconds(600))
+            if !Task.isCancelled { ready = model.place }
         }
         .sensoryFeedback(.selection, trigger: model.tapped)
     }
@@ -157,6 +163,7 @@ struct LevelResultView: View {
                     Text(result.size).font(.title3)
                     RangeBar(low: result.level.low, middle: result.level.known, high: result.level.high, total: Double(result.level.total))
                     Text(result.range)
+                    if let why = result.missedTop { Text(why).accessibilityIdentifier("missed-top") }
                     Text(LevelResult.top).font(.subheadline).foregroundStyle(Color.brand(.quiet))
                     if let comprehension = result.comprehension {
                         VStack(alignment: .leading, spacing: 8) {

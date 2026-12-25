@@ -47,7 +47,8 @@ private struct Shake: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var isStill
     let times: Int
     func body(content: Content) -> some View {
-        content.keyframeAnimator(initialValue: 0.0, trigger: times) { view, x in view.offset(x: isStill || times == 0 ? 0 : x) } keyframes: { _ in
+        let part = isStill || times == 0 ? 0.0 : 1.0
+        return content.keyframeAnimator(initialValue: 0.0, trigger: times) { [part] view, x in view.offset(x: part * x) } keyframes: { _ in
             KeyframeTrack {
                 LinearKeyframe(8, duration: 0.06)
                 LinearKeyframe(-8, duration: 0.08)

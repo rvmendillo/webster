@@ -318,6 +318,17 @@ import XCTest
         XCTAssertFalse(today().finish.contains("a week of use"))
     }
 
+    /// Numbers that were worked out from an older state must not come up after the state changed, as after a restore.
+    func testOldNumbersAreNotShown() async throws {
+        let app = try levelled(World(self)), slow = Task { await app.refresh() }
+        await Task.yield()
+        try app.erase()
+        await slow.value
+        XCTAssertNil(app.overview)
+        await app.refresh()
+        XCTAssertEqual(app.today?.action, .takeLevelTest)
+    }
+
     func testTheWordOfTheDay() async throws {
         let app = try levelled(World(self)), learner = app.learner, gaps = learner.gaps()
         let first = try XCTUnwrap(learner.wordOfTheDay(gaps, day(3)))
@@ -327,6 +338,15 @@ import XCTest
         XCTAssertEqual(learner.wordOfTheDay(gaps.filter { $0 == first.word || !gaps.prefix(10).contains($0) }, day(3))?.word, first.word, "though ten others were studied")
         XCTAssertGreaterThan(Set((0..<10).compactMap { learner.wordOfTheDay(gaps, day($0))?.word }).count, 7, "another one each day")
         XCTAssertNil(learner.wordOfTheDay([], day(3)))
+        XCTAssertNil(first.claim)
+        for known in [false, true] { // said before the meaning is shown, and it stays on the screen
+            app.claim(first.word, known)
+            let same = app.learner.wordOfTheDay(app.learner.gaps().filter { $0 != first.word }, app.now)
+            if app.now < day(1) { XCTAssertEqual(app.learner.wordOfTheDay([], app.now)?.word, first.word) }
+            XCTAssertNotNil(same)
+            XCTAssertEqual(app.learner.wordOfTheDay([], app.now)?.claim, known)
+        }
+        XCTAssertNil(app.learner.wordOfTheDay([], app.now.addingTimeInterval(86_400)), "tomorrow another one")
         await app.refresh()
         XCTAssertEqual(app.today?.word?.word, app.overview?.word?.word)
     }

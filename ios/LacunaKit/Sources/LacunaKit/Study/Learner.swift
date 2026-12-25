@@ -42,15 +42,17 @@ public struct Learner: Sendable {
         model = LevelModel(bank: bank)
         level = model.level()
         var older: [Evidence] = [], evidence: [Evidence] = []
-        // as in the test itself: when it asked questions, its pages only said where to begin
-        let hadQuestions = saved.lastLevelTest.map { start in saved.answers.contains { $0.date > start && $0.place == .levelTest && $0.kind.showsLevel } } ?? false
+        // As in the test itself: when it asked questions, its pages only said where to begin. A later test that was left half way is not it.
+        let test = saved.lastLevelTest
+        func isPart(_ answer: Answer) -> Bool { test.map { answer.place == .levelTest && answer.date >= $0.start && answer.date <= $0.end } ?? false }
+        let hadQuestions = saved.answers.contains { $0.kind.showsLevel && isPart($0) }
         for answer in saved.answers {
             if let found = self.evidence(answer) {
-                if let start = saved.lastLevelTest, answer.date <= start || hadQuestions && answer.place == .levelTest && !answer.kind.showsLevel { older.append(found) } else { evidence.append(found) }
+                if let test, answer.date < test.start || hadQuestions && isPart(answer) && !answer.kind.showsLevel { older.append(found) } else { evidence.append(found) }
             }
             keep(answer)
         }
-        if saved.wasPerfect, let start = saved.lastLevelTest { hasPerfectTest = !saved.answers.contains { $0.date > start && Self.isMistake($0) } }
+        if let test, test.isPerfect { hasPerfectTest = !saved.answers.contains { $0.date >= test.start && Self.isMistake($0) } }
         if !older.isEmpty || !evidence.isEmpty {
             model = LevelModel(bank: bank, older: older, kept: hadQuestions ? LevelTest.startAnswers : LevelModel.keptAnswers, evidence: evidence)
             level = model.level()

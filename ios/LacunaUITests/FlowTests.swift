@@ -109,6 +109,10 @@ final class FlowTests: XCTestCase {
         d.tap("done")
         // a word card is thrown to the right
         d.tap("test-quickSort")
+        // on its side a phone has little room, and the buttons must still be there
+        XCUIDevice.shared.orientation = .landscapeLeft
+        d.tap("unknown")
+        XCUIDevice.shared.orientation = .portrait
         let card = d.see("headword", 40), before = card.label
         card.swipeRight(velocity: .fast)
         let next = expectation(for: NSPredicate(format: "label != %@", before), evaluatedWith: d.element("headword"))

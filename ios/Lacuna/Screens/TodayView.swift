@@ -95,27 +95,40 @@ extension View {
     }
 }
 
-/// A word to guess. A tap uncovers its meaning.
+/// A word to guess. The user says first whether they know it, because after its meaning was shown a question about it would prove nothing.
 struct WordOfTheDayCard: View {
     let word: WordOfTheDay
     let app: AppModel
-    @State private var isOpen = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Heading("Word of the day")
             Text(app.lexicon.text(word.word)).font(.serif(.title, .bold)).minimumScaleFactor(0.6).accessibilityIdentifier("word-of-the-day")
-            if isOpen {
+            if let claim = word.claim {
                 Text(Spoken.gaps(word.meaning)).accessibilityLabel(Spoken.aloud(word.meaning)).accessibilityIdentifier("day-meaning")
                 NavigationLink(value: WordRoute(id: word.word, app: app)) { Label("See “\(app.lexicon.text(word.word))”", systemImage: "character.book.closed").frame(minHeight: 44) }
+                if claim {
+                    Button("That is not what I thought") { app.claim(word.word, false) }.buttonStyle(QuietButton()).accessibilityIdentifier("day-wrong")
+                } else {
+                    Text("It is on your list, and comes with a lesson.").font(.footnote).foregroundStyle(Color.brand(.quiet))
+                }
             } else {
-                Button("What could it mean? Uncover it") { isOpen = true }.buttonStyle(QuietButton()).accessibilityIdentifier("uncover")
+                Text("Do you know what it means?").foregroundStyle(Color.brand(.quiet))
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { answers }.frame(minWidth: 300)
+                    VStack(spacing: 10) { answers }
+                }
             }
         }
         .foregroundStyle(Color.brand(.ink))
         .card()
-        .gentle(isOpen)
-        .sensoryFeedback(.selection, trigger: isOpen)
+        .gentle(word.claim)
+        .sensoryFeedback(.selection, trigger: word.claim)
+    }
+
+    @ViewBuilder private var answers: some View {
+        Button("I don't know it") { app.claim(word.word, false) }.buttonStyle(QuietButton()).accessibilityIdentifier("uncover")
+        Button("I know it") { app.claim(word.word, true) }.buttonStyle(QuietButton()).accessibilityIdentifier("day-known")
     }
 }
 

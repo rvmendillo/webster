@@ -28,7 +28,7 @@ public final class WordModel {
 
     /// "I know it" or "I don't know it", said on the page of a word.
     public func claim(_ known: Bool) {
-        app.add(Answer(word: app.lexicon.text(studied), kind: .claim, isRight: known, date: app.now, place: .quickSort))
+        app.claim(studied, known)
     }
 
     public func skip(_ skip: Bool) { app.skip(studied, skip) }

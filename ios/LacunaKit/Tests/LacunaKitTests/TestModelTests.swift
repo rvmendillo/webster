@@ -151,7 +151,13 @@ import XCTest
         XCTAssertEqual(app.results.first?.wording, "30 seconds")
         XCTAssertEqual(app.learner.level.answers, 0, "a game says nothing about the level")
 
+        model.again()
+        XCTAssertEqual(model.screen, .preparing)
         await model.start()
+        model.tap(model.meanings[0])
+        model.pair(model.words[0], model.meanings.first { $0.word == model.words[0].word }!)
+        XCTAssertEqual([model.misses, model.found.count], [0, 1], "a card that is dragged does not count with the chosen one")
+        model.pair(model.words[0], model.words[1])
         world.wait(40)
         for card in model.words { model.tap(card); model.tap(meaning(of: card)) }
         guard case .result(let second) = model.screen else { return XCTFail() }
@@ -167,6 +173,19 @@ import XCTest
             let pairs = PairsModel.pairs(learner, Words.maker, seed: seed)
             XCTAssertEqual(pairs.count, PairsModel.size)
             for (i, one) in pairs.enumerated() { for other in pairs.dropFirst(i + 1) { XCTAssertFalse(Words.maker.areClose(one.word, other.word)) } }
+        }
+    }
+
+    /// What is still to be checked must not be shown with its meaning.
+    func testOnlyWordsThatNeedNoCheck() async throws {
+        let app = try World(self).open()
+        app.add(Words.picker.words.enumerated().filter { $0.offset % 900 == 0 }.map { answer(Words.lexicon.text($0.element), .meaning, Words.lexicon.difficulty($0.element) < 1, day(0)) })
+        app.teach(Words.id("obdurate"))
+        for seed in 1...20 as ClosedRange<UInt64> {
+            let pairs = PairsModel.pairs(app.learner, Words.maker, seed: seed)
+            XCTAssertEqual(pairs.count, PairsModel.size)
+            XCTAssertTrue(pairs.allSatisfy { app.learner.cards[$0.word] != nil || app.learner.status(of: $0.word).isDone })
+            XCTAssertTrue(pairs.contains { $0.word == Words.id("obdurate") })
         }
     }
 
@@ -270,6 +289,12 @@ import XCTest
         XCTAssertEqual(try world.open().learner.level.known, result.level.known, accuracy: 0.03 * Double(result.level.total), "opened again, the answers say the same")
         XCTAssertEqual(app.learner.testedFamilies, kinds.count + 1)
         XCTAssertFalse(LevelResult.top.isEmpty)
+        XCTAssertNil(result.missedTop)
+        func why(_ madeUp: Int) -> String? {
+            LevelResult(level: result.level, comparison: result.comparison, before: result.before, after: result.after, madeUpClaimed: madeUp, madeUpAsked: 4, alone: .init(right: 20, asked: 20), inSentences: .init(right: 20, asked: 20), isPerfect: false).missedTop
+        }
+        XCTAssertTrue(why(0)?.contains("untapped") ?? false)
+        XCTAssertTrue(why(1)?.contains("made-up") ?? false)
     }
 
     func testTappingTooFreely() async throws {
@@ -329,6 +354,27 @@ import XCTest
         XCTAssertLessThan(try world.open().learner.grade(app.now), 100)
     }
 
+    /// A Quick test counts by its pages. Another test that was only begun must not take them away when the app is opened again.
+    func testATestThatWasLeftDoesNotSpoilTheOneBefore() async throws {
+        let world = World(self), app = try world.open(), quick = LevelTestModel(app: app)
+        quick.length = .short
+        await quick.start()
+        world.wait(5)
+        await takePages(quick, world, limit: -3)
+        let before = try world.open().learner.level.known
+        XCTAssertEqual(before, app.learner.level.known, accuracy: 0.02 * Double(Words.bank.total))
+        world.wait(3600)
+        let left = LevelTestModel(app: app)
+        await left.start()
+        world.wait(5)
+        await takePages(left, world, limit: -3)
+        guard case .question(let question) = left.screen else { return XCTFail() }
+        question.answer(right: Words.lexicon.difficulty(question.question.word) < -3)
+        let live = app.learner.level, again = try world.open().learner.level
+        XCTAssertEqual(again.known, live.known, accuracy: 0.03 * Double(Words.bank.total), "opened again, the same")
+        XCTAssertLessThan(again.margin, 1.5 * live.margin)
+    }
+
     func testATestAfterManyAnswers() async throws {
         let world = World(self), app = try world.open()
         var random = SeededGenerator(seed: 3)
@@ -346,7 +392,7 @@ import XCTest
         let result = try XCTUnwrap(result(model)), total = Double(old.total)
         XCTAssertGreaterThan(app.learner.edition, edition)
         XCTAssertGreaterThan(result.level.known, old.known + 0.1 * total, "from \(old.exactGrade) to \(result.level.exactGrade)")
-        XCTAssertEqual(try XCTUnwrap(app.store.lastLevelTest()).date.timeIntervalSince(start), 60, accuracy: 0.01)
+        XCTAssertEqual(try XCTUnwrap(app.store.lastLevelTest()).start.timeIntervalSince(start), 60, accuracy: 0.01)
         XCTAssertEqual(try world.open().learner.level.known, result.level.known, accuracy: 0.03 * total, "opened again, the answers say the same")
     }
 

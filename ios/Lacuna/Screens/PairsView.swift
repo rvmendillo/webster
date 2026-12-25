@@ -82,7 +82,7 @@ struct PairsView: View {
                     Text(outcome.best.map { outcome.isBest ? "Your fastest game. Before it was \(number(Int($0.rounded()))) seconds." : "Your fastest is \(number(Int($0.rounded()))) seconds." } ?? "Your first game. Beat it.").foregroundStyle(Color.brand(.quiet))
                 }
                 WordChips(title: "Words to look at", words: outcome.missed, app: app)
-                Button("Play again") { Task { await model.start() } }.buttonStyle(MainButton()).accessibilityIdentifier("again")
+                Button("Play again") { model.again() }.buttonStyle(MainButton()).accessibilityIdentifier("again")
                 if !outcome.missed.isEmpty {
                     Button("Study these words") {
                         app.study(outcome.missed)
@@ -108,8 +108,7 @@ private struct PairDrag: ViewModifier {
     func body(content: Content) -> some View {
         content.draggable(String(card.id)).dropDestination(for: String.self) { dropped, _ in
             guard let id = dropped.first.flatMap(Int.init), let other = (model.words + model.meanings).first(where: { $0.id == id }), other.isWord != card.isWord else { return false }
-            if model.chosen != other { model.tap(other) }
-            model.tap(card)
+            model.pair(other, card)
             return true
         }
     }

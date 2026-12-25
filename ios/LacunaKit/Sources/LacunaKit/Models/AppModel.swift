@@ -80,9 +80,9 @@ public struct Overview: Equatable, Sendable {
 
 extension Learner {
     public func overview(_ now: Date) -> Overview {
-        let today = calendar.startOfDay(for: now)
-        return Overview(date: now, edition: edition, known: known(now), grade: grade(now), funnel: funnel(), plan: plan(now, seed: UInt64(max(0, today.timeIntervalSince1970))), forecast: forecast(now),
-                        isForecastEarly: isForecastEarly, streak: streak(now), answersToday: days[today] ?? 0, word: wordOfTheDay(gaps(), now))
+        let today = calendar.startOfDay(for: now), gaps = gaps()
+        return Overview(date: now, edition: edition, known: known(now), grade: grade(now), funnel: funnel(), plan: plan(now, seed: UInt64(max(0, today.timeIntervalSince1970)), gaps: gaps), forecast: forecast(now),
+                        isForecastEarly: isForecastEarly, streak: streak(now), answersToday: days[today] ?? 0, word: wordOfTheDay(gaps, now))
     }
 }
 
@@ -121,7 +121,9 @@ public final class AppModel {
     /// Works out the Today screen again.
     public func refresh() async {
         let learner = learner, now = now
-        overview = await Task.detached { learner.overview(now) }.value
+        let found = await Task.detached { learner.overview(now) }.value
+        // something changed meanwhile: whoever changed it asks again, and old numbers must not come up after new ones
+        if learner.edition == self.learner.edition { overview = found }
     }
 
     // MARK: changes
@@ -146,6 +148,9 @@ public final class AppModel {
 
     /// A Level test is over: the level is what it found.
     func measured(_ model: LevelModel, isPerfect: Bool) { learner.measured(model, isPerfect: isPerfect) }
+
+    /// "I know it" or "I don't know it", said about one word.
+    public func claim(_ id: WordID, _ known: Bool) { add(Answer(word: lexicon.text(id), kind: .claim, isRight: known, date: now, place: .quickSort)) }
 
     func teach(_ id: WordID) { save(learner.teach(id, at: now)) }
 

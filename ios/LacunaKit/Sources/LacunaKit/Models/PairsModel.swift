@@ -2,7 +2,8 @@ import Foundation
 import Observation
 
 /// Pairs: six words and six meanings, against the clock. It is a game. Its answers do not count for the level, because the last pairs can be
-/// found by leaving out the others.
+/// found by leaving out the others. It uses words that are learned or known already: a meaning that is seen here would spoil the check of a
+/// word that is still to be asked.
 @Observable @MainActor
 public final class PairsModel {
     nonisolated public static let size = 6
@@ -42,8 +43,10 @@ public final class PairsModel {
 
     public init(app: AppModel) { self.app = app }
 
+    /// Asks for another game. The screen starts it when it shows that it is shuffling.
+    public func again() { screen = .preparing }
+
     public func start() async {
-        screen = .preparing
         let (learner, maker, seed) = (app.learner, app.maker, app.services.seed())
         let pairs = await Task.detached { Self.pairs(learner, maker, seed: seed) }.value
         (chosen, found, misses, wrong, missed) = (nil, [], 0, [], [])
@@ -67,7 +70,13 @@ public final class PairsModel {
             chosen = chosen == card ? nil : card
             return
         }
-        chosen = nil
+        pair(first, card)
+    }
+
+    /// Tries two cards together, whatever was chosen before.
+    public func pair(_ first: Card, _ card: Card) {
+        guard screen == .playing, first.isWord != card.isWord, !found.contains(first.word), !found.contains(card.word) else { return }
+        (chosen, wrong) = (nil, [])
         guard first.word == card.word else {
             misses += 1
             wrong = [first.id, card.id]
@@ -84,15 +93,15 @@ public final class PairsModel {
         screen = .result(Outcome(seconds: seconds, misses: misses, missed: missed, best: best))
     }
 
-    /// Words around the person's level, or that are being learned, whose meanings cannot be taken for one another.
+    /// Words that are being learned or are known, whose meanings cannot be taken for one another. Only someone without a level gets others.
     nonisolated static func pairs(_ learner: Learner, _ maker: QuestionMaker, seed: UInt64) -> [(word: WordID, meaning: String)] {
         var random = SeededGenerator(seed: seed), out: [(word: WordID, meaning: String)] = [], used = Set<WordID>()
         let picker = WordPicker(learner.lexicon, tiers: learner.settings.tiers, offensive: learner.settings.includesOffensive)
-        let learning = learner.cards.keys.sorted().shuffled(using: &random).prefix(size / 2)
+        let learning = learner.cards.keys.filter { !learner.skipped.contains($0) }.sorted().shuffled(using: &random).prefix(size / 2)
         for attempt in 0..<400 where out.count < size {
-            let near = learner.level.ability + Double.random(in: -2...1, using: &random)
+            let near = learner.level.ability + Double.random(in: -5 ... -1.5, using: &random)
             let next = attempt < learning.count ? learning[attempt] : picker.word(near: near, &random, where: { !used.contains($0) })
-            guard let id = next, used.insert(id).inserted, let meaning = maker.clue(id), !out.contains(where: { maker.areClose($0.word, id) || $0.meaning == meaning }) else { continue }
+            guard let id = next, used.insert(id).inserted, learner.cards[id] != nil || learner.level.answers == 0 || learner.status(of: id).isDone && !learner.skipped.contains(id), let meaning = maker.clue(id), !out.contains(where: { maker.areClose($0.word, id) || $0.meaning == meaning }) else { continue }
             out.append((id, meaning))
         }
         return out

@@ -4,18 +4,22 @@ import Foundation
 public struct WordOfTheDay: Equatable, Sendable {
     public let word: WordID
     public let meaning: String
+    /// What the user said about it today. Nil while it is still to be guessed.
+    public let claim: Bool?
 }
 
 extension Learner {
     /// From the most useful gaps, another one each day.
     func wordOfTheDay(_ gaps: [WordID], _ now: Date) -> WordOfTheDay? {
-        let day = calendar.days(from: Date(timeIntervalSince1970: 0), to: now), maker = QuestionMaker(lexicon), first = Array(gaps.prefix(400))
+        let day = calendar.days(from: Date(timeIntervalSince1970: 0), to: now), maker = QuestionMaker(lexicon), today = records.filter { $0.value.claim != nil && $0.value.right + $0.value.wrong == 0 && $0.value.last.map { calendar.isDate($0, inSameDayAs: now) } ?? false }
+        // what was said about it today may take it off the list, but not off the screen
+        let first = Array(Set(gaps.prefix(400)).union(today.keys.filter { isStudied($0) && cards[$0] == nil }))
         // each word draws a number for the day, so a list that changes a little keeps its winner
         let drawn = first.map { id -> (WordID, UInt64) in
             var random = SeededGenerator(seed: UInt64(max(0, day)) << 32 | UInt64(id))
             return (id, random.next())
         }
-        return drawn.sorted { $0.1 < $1.1 }.map(\.0).lazy.compactMap { id in maker.clue(id).map { WordOfTheDay(word: id, meaning: $0) } }.first
+        return drawn.sorted { ($0.1, $0.0) < ($1.1, $1.0) }.map(\.0).lazy.compactMap { id in maker.clue(id).map { WordOfTheDay(word: id, meaning: $0, claim: today[id]?.claim) } }.first
     }
 }
 

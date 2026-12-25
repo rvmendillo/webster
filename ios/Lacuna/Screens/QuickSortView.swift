@@ -7,7 +7,7 @@ struct QuickSortView: View {
     @State private var model: QuickSortModel
     @State private var isStudying = false
     /// How far the card is dragged.
-    @State private var pull = 0.0
+    @GestureState(resetTransaction: Transaction(animation: .snappy)) private var pull = 0.0
     @Environment(\.accessibilityReduceMotion) private var isStill
     let app: AppModel
 
@@ -30,7 +30,19 @@ struct QuickSortView: View {
     private var isAsking: Bool { if case .word = model.screen { true } else { false } }
 
     private func asking(_ word: String) -> some View {
-        VStack(spacing: 24) {
+        // a phone on its side, or very large text, has no room for all of it at once
+        ViewThatFits(in: .vertical) {
+            sorting(word)
+            ScrollView { sorting(word) }
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { Button("Undo", systemImage: "arrow.uturn.backward") { model.undo() }.disabled(!model.canUndo).accessibilityIdentifier("undo") }
+        }
+        .sensoryFeedback(.selection, trigger: model.done)
+    }
+
+    private func sorting(_ word: String) -> some View {
+        VStack(spacing: 20) {
             Spacer(minLength: 0)
             card(word).id(model.done)
             Text("Do you know what it means? Drag the card right if you do, left if you do not. Some words are made up.").foregroundStyle(Color.brand(.quiet)).multilineTextAlignment(.center)
@@ -42,10 +54,6 @@ struct QuickSortView: View {
             .readable(560)
         }
         .padding()
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { Button("Undo", systemImage: "arrow.uturn.backward") { model.undo() }.disabled(!model.canUndo).accessibilityIdentifier("undo") }
-        }
-        .sensoryFeedback(.selection, trigger: model.done)
     }
 
     /// The word on a card that can be thrown to one side. The buttons do the same.
@@ -53,7 +61,7 @@ struct QuickSortView: View {
         let isKnown = pull > 0, strength = min(1, abs(pull) / Self.far)
         return Text(word).font(.system(size: 52, weight: .bold, design: .serif)).minimumScaleFactor(0.4).lineLimit(1).foregroundStyle(Color.brand(.ink)).padding(.horizontal, 24)
             .accessibilityIdentifier("headword")
-            .frame(maxWidth: .infinity, minHeight: 220)
+            .frame(maxWidth: .infinity, minHeight: 110, idealHeight: 220, maxHeight: 260)
             .background(Color.brand(.card), in: .rect(cornerRadius: 28))
             .overlay { RoundedRectangle(cornerRadius: 28).strokeBorder(Color.brand(strength < 0.2 ? .line : isKnown ? .right : .wrong), lineWidth: 1.5 + 2 * strength) }
             .overlay(alignment: isKnown ? .topLeading : .topTrailing) {
@@ -62,14 +70,10 @@ struct QuickSortView: View {
             }
             .rotationEffect(.degrees(isStill ? 0 : pull / 22))
             .offset(x: pull)
-            .gesture(DragGesture(minimumDistance: 12).onChanged { pull = $0.translation.width }.onEnded { drag in
+            .gesture(DragGesture(minimumDistance: 12).updating($pull) { drag, pull, _ in pull = drag.translation.width }.onEnded { drag in
                 // far enough, or thrown
-                guard abs(drag.translation.width) > Self.far || abs(drag.predictedEndTranslation.width) > 3 * Self.far else {
-                    withAnimation(isStill ? nil : .snappy) { pull = 0 }
-                    return
-                }
-                model.sort(known: drag.translation.width > 0)
-                pull = 0
+                guard abs(drag.translation.width) > Self.far || abs(drag.predictedEndTranslation.width) > 3 * Self.far else { return }
+                withAnimation(isStill ? nil : .snappy) { model.sort(known: drag.translation.width > 0) }
             })
             .sensoryFeedback(.impact(weight: .light), trigger: strength == 1) { $1 && !$0 }
             .transition(isStill ? .opacity : .scale(scale: 0.9).combined(with: .opacity))

@@ -148,6 +148,12 @@ public struct LevelResult: Sendable {
     /// What 100 means.
     public static let top = "The scale counts every word, old and rare ones too. Level 100 means that you know them all: a Complete or Deep test without one mistake, or proof of every word."
 
+    /// Why a test with only right answers is not level 100.
+    public var missedTop: String? {
+        guard !isPerfect, alone.asked + inSentences.asked > 0, alone.right == alone.asked, inSentences.right == inSentences.asked else { return nil }
+        return madeUpClaimed > 0 ? "Every question was right, but you tapped a made-up word on the first pages, so it is not 100." : "Every question was right, but you left words untapped on the first pages, so it is not 100."
+    }
+
     /// How well words were understood alone and in sentences. Nil when no questions were asked.
     public var comprehension: String? {
         guard alone.asked + inSentences.asked > 0 else { return nil }

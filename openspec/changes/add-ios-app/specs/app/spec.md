@@ -15,7 +15,7 @@ Onboarding SHALL explain the idea, ask for minutes a day, offer the Level test a
 - **THEN** the app SHALL work with a broad first estimate and offer the test on Today
 
 ### Requirement: Things to play with
-The app SHALL offer Pairs, a game of six words and their meanings against the clock. It SHALL keep the fastest game, and its answers SHALL NOT change the level. Quick Sort SHALL let the user throw the word to either side, with buttons that do the same. Today SHALL show a word of the day whose meaning a tap uncovers. Movement SHALL stop when the system asks for less motion.
+The app SHALL offer Pairs, a game of six words and their meanings against the clock. It SHALL keep the fastest game, and its answers SHALL NOT change the level. Quick Sort SHALL let the user throw the word to either side, with buttons that do the same. Pairs SHALL use words that are known or being learned, because a meaning that was seen would spoil a later check. Today SHALL show a word of the day, and its meaning only after the user said whether they know it. Movement SHALL stop when the system asks for less motion.
 
 #### Scenario: A game of Pairs
 - **WHEN** a word and its own meaning are chosen

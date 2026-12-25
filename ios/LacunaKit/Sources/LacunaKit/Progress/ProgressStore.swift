@@ -100,12 +100,12 @@ public final class ProgressStore: Sendable {
 
     /// Everything the learner is made from.
     public func progress() throws -> SavedProgress {
-        SavedProgress(answers: try answers(), cards: try cards(), marks: try marks(), settings: try value(Settings.self, for: "settings") ?? Settings(), lastLevelTest: try lastLevelTest()?.date, wasPerfect: try lastLevelTest()?.isPerfect ?? false)
+        SavedProgress(answers: try answers(), cards: try cards(), marks: try marks(), settings: try value(Settings.self, for: "settings") ?? Settings(), lastLevelTest: try lastLevelTest())
     }
 
-    /// When the last finished Level test began. Results of older versions of the app do not say how long the test took, and do not count.
-    func lastLevelTest() throws -> (date: Date, isPerfect: Bool)? {
-        try database.first("SELECT at - seconds, right >= asked FROM result WHERE test = ? AND seconds > 0 ORDER BY at DESC, id DESC", .text(Test.level.rawValue)) { ($0.date(0), $0.int(1) != 0) }
+    /// The last finished Level test. Results of older versions of the app do not say how long the test took, and do not count.
+    func lastLevelTest() throws -> SavedProgress.FinishedTest? {
+        try database.first("SELECT at - seconds, at, right >= asked FROM result WHERE test = ? AND seconds > 0 ORDER BY at DESC, id DESC", .text(Test.level.rawValue)) { .init(start: $0.date(0), end: $0.date(1), isPerfect: $0.int(2) != 0) }
     }
 
     public func session() throws -> Session? { try value(Session.self, for: "session") }
@@ -177,13 +177,16 @@ public struct SavedProgress: Sendable {
     public var cards: [Card]
     public var marks: [String: Mark]
     public var settings: Settings
-    /// When the last Level test began: answers from before it count less for the level.
-    public var lastLevelTest: Date?
-    /// That test had no mistake.
-    public var wasPerfect = false
+    /// Answers from before the last Level test count less for the level.
+    public var lastLevelTest: FinishedTest?
 
-    public init(answers: [Answer] = [], cards: [Card] = [], marks: [String: Mark] = [:], settings: Settings = Settings(), lastLevelTest: Date? = nil, wasPerfect: Bool = false) {
+    public struct FinishedTest: Equatable, Sendable {
+        public let start: Date, end: Date
+        /// It had no mistake.
+        public let isPerfect: Bool
+    }
+
+    public init(answers: [Answer] = [], cards: [Card] = [], marks: [String: Mark] = [:], settings: Settings = Settings(), lastLevelTest: FinishedTest? = nil) {
         (self.answers, self.cards, self.marks, self.settings, self.lastLevelTest) = (answers, cards, marks, settings, lastLevelTest)
-        self.wasPerfect = wasPerfect
     }
 }
