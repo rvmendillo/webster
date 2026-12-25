@@ -13,7 +13,8 @@ struct Driver {
         app.launch()
     }
 
-    func element(_ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }
+    /// By identifier alone: `matching(identifier:)` also takes a label, and "next" can be one of the answers.
+    func element(_ id: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@", id)).firstMatch }
 
     /// The first option of a question, right or wrong, and the right one. Only the build for UI tests names it.
     private var firstOption: XCUIElement { app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'option-0'")).firstMatch }

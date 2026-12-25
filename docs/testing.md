@@ -27,6 +27,8 @@ The compiler makes a function of every fallback after `??`. Those that cannot oc
 | Clipped text on iPad, but for the screens without a tab bar at the largest text size | For this the audit changes the text size of the running app. The floating tab bar of iPadOS then lays itself out without end (seen in samples of 25 December 2026), and rows that were not drawn again count as clipped. At the largest size this did not happen each time, but it did on the Words tab. On iPhone every screen is audited; on iPad the pictures of the four tabs were looked at. |
 | Findings that name no element | There is nothing to look at. |
 
+Open: on iPad at the largest text size the tests also stalled twice outside that audit, once on the Words tab and once in landscape, while the app used little of the processor. The cause is not known. The job now shows what the app does when the tests write nothing for three minutes.
+
 ## Accuracy of the Level test
 
 1,000 simulated learners took each test: honest ones, careless ones who tap words they do not know, and learners whose knowledge does not follow the model.
