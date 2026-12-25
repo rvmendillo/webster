@@ -39,13 +39,15 @@ public struct Learner: Sendable {
         skipped = Set(saved.marks.filter { $0.value == .skipped }.keys.compactMap(lexicon.number))
         model = LevelModel(bank: bank)
         level = model.level()
-        var evidence: [Evidence] = []
+        var older: [Evidence] = [], evidence: [Evidence] = []
         for answer in saved.answers {
-            if let found = self.evidence(answer) { evidence.append(found) }
+            if let found = self.evidence(answer) {
+                if let start = saved.lastLevelTest, answer.date <= start { older.append(found) } else { evidence.append(found) }
+            }
             keep(answer)
         }
-        if !evidence.isEmpty {
-            model = LevelModel(bank: bank, evidence: evidence)
+        if !older.isEmpty || !evidence.isEmpty {
+            model = LevelModel(bank: bank, older: older, evidence: evidence)
             level = model.level()
         }
     }
@@ -194,6 +196,13 @@ public struct Learner: Sendable {
         if let evidence = evidence(answer) { model.add(evidence) }
         keep(answer)
         return changes
+    }
+
+    /// Takes over what a Level test found out. Its answers were added one by one already; now they count for more than all before them.
+    mutating func measured(_ model: LevelModel) {
+        edition += 1
+        self.model = model
+        level = model.level()
     }
 
     /// Notes that a lesson was read. The word returns tomorrow at the latest.

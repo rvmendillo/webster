@@ -79,6 +79,32 @@ final class LevelTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(start), 5)
     }
 
+    /// Before a test, everything answered so far fades to the weight of a few answers. An app that is opened later comes to the same.
+    func testOldAnswersFadeBeforeATest() {
+        var random = SeededGenerator(seed: 5)
+        func answers(_ count: Int, limit: Double) -> [Evidence] {
+            (0..<count).map { _ in
+                let difficulty = (Double.random(in: -4...5, using: &random) * 10).rounded() / 10
+                return question(difficulty, difficulty < limit, field: 3)
+            }
+        }
+        let old = answers(600, limit: 0), new = answers(40, limit: 2)
+        var faded = LevelModel(bank: Words.bank, evidence: old)
+        let before = faded.level()
+        faded.fade()
+        let after = faded.level()
+        XCTAssertEqual(after.ability, before.ability, accuracy: 0.8, "still the same person")
+        XCTAssertGreaterThan(after.margin, before.margin, "but less is taken for certain")
+        XCTAssertEqual(after.answers, 600)
+        faded.fade()
+        XCTAssertEqual(faded.level().known, after.known, accuracy: 1, "a second time changes nothing")
+        for e in new { faded.add(e) }
+        let opened = LevelModel(bank: Words.bank, older: old, evidence: new)
+        XCTAssertEqual(opened.answers, faded.answers)
+        XCTAssertEqual(opened.level().known, faded.level().known, accuracy: 0.01 * Double(Words.bank.total))
+        XCTAssertGreaterThan(opened.level().known, LevelModel(bank: Words.bank, evidence: old + new).level().known, "someone who learned a lot is seen to have")
+    }
+
     func testLikelyAbilitiesFollowTheAnswers() {
         var random = SeededGenerator(seed: 1), model = LevelModel(bank: Words.bank)
         for _ in 0..<12 { model.add(question(2, true)); model.add(question(4.5, false)) }
@@ -158,6 +184,28 @@ final class LevelTests: XCTestCase {
         var sets = Set<Tier>()
         for seed in 1...3 as ClosedRange<UInt64> { _ = take(seed: seed, .full, right: { sets.insert(Words.lexicon.tier($0)); return $0 % 2 == 0 }) { Words.lexicon.difficulty($0) < 2.5 } }
         XCTAssertEqual(sets, Set(Tier.allCases))
+    }
+
+    /// Someone with a thousand answers behind them takes the test. Right answers must raise the level where they can see it.
+    func testALongHistoryDoesNotHoldTheLevelBack() {
+        var random = SeededGenerator(seed: 6)
+        let history = LevelModel(bank: Words.bank, evidence: (0..<1000).map { _ in
+            let difficulty = Double.random(in: -3...4, using: &random)
+            return question(difficulty, difficulty < 0)
+        })
+        for right in [true, false] {
+            var test = LevelTest(model: history, picker: Words.picker, length: .full, kind: { _, kinds in kinds[0] }, seed: 12)
+            while case .page(let entries) = test.step { test.answer(known: Set(entries.indices.filter { entries[$0].word.map { lexicon.difficulty($0) < 0 } ?? false })) }
+            let start = test.level
+            var shown = [start.exactGrade]
+            for _ in 0..<10 {
+                test.answer(right: right)
+                shown.append(test.level.exactGrade)
+            }
+            let moved = 100 * (test.level.known - start.known) / Double(start.total)
+            if right { XCTAssertGreaterThan(moved, 3, "\(shown)") } else { XCTAssertLessThan(moved, -3, "\(shown)") }
+            XCTAssertGreaterThanOrEqual(Set(shown).count, 9, "nearly every answer can be seen: \(shown)")
+        }
     }
 
     func testAQuickTestCanGoOn() {

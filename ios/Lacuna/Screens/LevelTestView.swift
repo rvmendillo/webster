@@ -127,7 +127,7 @@ struct LiveLevel: View {
             HStack {
                 Text("Level so far").foregroundStyle(Color.brand(.quiet))
                 Spacer(minLength: 12)
-                Text("\(level.grade)").font(.serif(.headline, .bold)).monospacedDigit().contentTransition(.numericText()).foregroundStyle(Color.brand(.ink))
+                Text(level.exactGrade).font(.serif(.headline, .bold)).monospacedDigit().contentTransition(.numericText()).foregroundStyle(Color.brand(.ink))
             }
             .font(.subheadline)
             RangeBar(low: level.low, middle: level.known, high: level.high, total: Double(level.total)).accessibilityHidden(true)

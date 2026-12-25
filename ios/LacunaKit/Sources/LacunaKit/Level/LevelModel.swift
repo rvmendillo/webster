@@ -94,17 +94,25 @@ public struct LevelModel: Sendable {
     static let trust = 0.85
     /// …and more than this many answers count no more than this many.
     static let mostAnswers = 400.0
+    /// A Level test measures anew: what was answered before it counts no more than this many answers. With all of a long history on the
+    /// scale, a whole test could hardly move the level.
+    static let keptAnswers = 20.0
     /// What the curve cannot explain, as a share of all families. It widens the range.
     static let misfit = 0.013
 
     public let bank: WordBank
+    /// The weights before any answer.
+    private let start: [Double]
     private var logWeights: [Double]
+    /// How many answers the weights stand for, and what those count together.
+    private var counted = 0.0, sum = 0.0
     private var byField: [Int: [Evidence: Double]] = [:]
     public private(set) var answers = 0
     /// Families known for each combination of ability and slope.
     private let sizes: [Double]
 
-    public init(bank: WordBank, evidence: [Evidence] = []) {
+    /// `older`: the answers from before the last Level test.
+    public init(bank: WordBank, older: [Evidence] = [], evidence: [Evidence] = []) {
         self.bank = bank
         let (a, s, f) = (Self.abilities.count, Self.slopes.count, Self.falseClaims.count)
         var weights = [Double](), sizes = [Double]()
@@ -116,22 +124,38 @@ public struct LevelModel: Sendable {
                 for rate in Self.falseClaims { weights.append(common - pow(log(rate / 0.05) / 1.3, 2) / 2) }
             }
         }
-        logWeights = weights
-        self.sizes = sizes
+        (start, logWeights, self.sizes) = (weights, weights, sizes)
+        let kept = min(Self.keptAnswers, Double(older.count))
+        counted = kept + Double(evidence.count)
         // thousands of answers become a few hundred different ones, so the app opens fast after years of use
-        let weight = Self.trust * min(1, Self.mostAnswers / Double(max(1, evidence.count)))
-        var counted: [Evidence: Double] = [:]
-        for e in evidence {
-            counted[e.rounded.inAnySubject, default: 0] += weight
-            note(e, weight)
+        var together: [Evidence: Double] = [:]
+        let light = Self.trust * kept / Double(max(1, older.count)), full = Self.trust * min(1, Self.mostAnswers / max(1, counted))
+        for (part, weight) in [(older, light), (evidence, full)] {
+            for e in part {
+                together[e.rounded.inAnySubject, default: 0] += weight
+                note(e, weight)
+            }
+            sum += weight * Double(part.count)
         }
-        for (e, sum) in counted { weigh(e, sum) }
-        answers = evidence.count
+        for (e, weight) in together { weigh(e, weight) }
+        answers = older.count + evidence.count
+    }
+
+    /// Makes all answers so far count no more than a few, before a test that measures anew.
+    mutating func fade() {
+        let most = Self.trust * Self.keptAnswers
+        guard sum > most else { return }
+        let part = most / sum
+        for i in logWeights.indices { logWeights[i] = start[i] + (logWeights[i] - start[i]) * part }
+        byField = byField.mapValues { $0.mapValues { $0 * part } }
+        (counted, sum) = (Self.keptAnswers, most)
     }
 
     public mutating func add(_ evidence: Evidence) {
         answers += 1
-        let weight = Self.trust * min(1, Self.mostAnswers / Double(answers))
+        counted += 1
+        let weight = Self.trust * min(1, Self.mostAnswers / counted)
+        sum += weight
         weigh(evidence, weight)
         note(evidence, weight)
     }
@@ -264,6 +288,9 @@ public struct Level: Sendable {
     /// The share of the dictionary as a whole number from 0 to 99. Only proof of every word makes it 100: see `Learner.grade`.
     public static func grade(_ known: Double, of total: Int) -> Int { min(99, max(0, Int(100 * known / Double(max(1, total))))) }
     public var grade: Int { Self.grade(known, of: total) }
+
+    /// The same with one decimal, "37.4": while a test runs, every answer can be seen to move it.
+    public var exactGrade: String { String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), min(99, max(0, (1000 * known / Double(max(1, total))).rounded(.down) / 10))) }
 
     /// Half the width of the range, as a share of the dictionary.
     public var margin: Double { (high - low) / 2 / Double(max(1, total)) }

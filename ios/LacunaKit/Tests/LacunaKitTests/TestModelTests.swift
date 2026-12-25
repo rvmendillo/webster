@@ -203,7 +203,8 @@ import XCTest
         XCTAssertLessThan(result.level.margin, margin, "each answer makes it more exact")
         XCTAssertEqual(result.alone.asked + result.inSentences.asked, kinds.count + 1)
         XCTAssertTrue(result.comprehension?.contains("Words in a sentence: \(result.inSentences.right) of \(result.inSentences.asked)") ?? false)
-        XCTAssertEqual(app.learner.level.known, result.level.known, accuracy: 0.03 * Double(result.level.total), "opened again, the answers say the same")
+        XCTAssertEqual(app.learner.level.known, result.level.known)
+        XCTAssertEqual(try world.open().learner.level.known, result.level.known, accuracy: 0.03 * Double(result.level.total), "opened again, the answers say the same")
         XCTAssertEqual(app.learner.testedFamilies, kinds.count + 1)
         XCTAssertFalse(LevelResult.top.isEmpty)
     }
@@ -225,7 +226,7 @@ import XCTest
         first.length = .short
         await first.start()
         await takePages(first, world)
-        let margin = app.learner.level.margin, seen = Set(app.learner.records.keys), second = LevelTestModel(app: app)
+        let seen = Set(app.learner.records.keys), second = LevelTestModel(app: app)
         second.length = .full
         await second.start()
         while let words = page(second) {
@@ -239,7 +240,29 @@ import XCTest
             await second.next()
         }
         XCTAssertNotNil(result(second))
-        XCTAssertLessThan(app.learner.level.margin, margin, "more answers, a narrower range")
+        XCTAssertLessThan(app.learner.level.margin, 0.05, "as exact as the first test, though it measured anew")
+    }
+
+    /// The level that a test finds is the level of the app, however much was answered before, and it stays when the app is opened again.
+    func testATestAfterManyAnswers() async throws {
+        let world = World(self), app = try world.open()
+        var random = SeededGenerator(seed: 3)
+        app.add(Words.picker.sample(600, &random).map { answer(Words.lexicon.text($0), .meaning, Words.lexicon.difficulty($0) < -1, world.now) })
+        XCTAssertNil(try app.store.lastLevelTest())
+        let old = app.learner.level, edition = app.learner.edition, start = world.now, model = LevelTestModel(app: app)
+        world.wait(60)
+        await model.start()
+        await takePages(model, world, limit: 1.5)
+        while case .question(let question) = model.screen {
+            world.wait(5)
+            question.answer(right: Words.lexicon.difficulty(question.question.word) < 1.5)
+            await model.next()
+        }
+        let result = try XCTUnwrap(result(model)), total = Double(old.total)
+        XCTAssertGreaterThan(app.learner.edition, edition)
+        XCTAssertGreaterThan(result.level.known, old.known + 0.1 * total, "from \(old.exactGrade) to \(result.level.exactGrade)")
+        XCTAssertEqual(try XCTUnwrap(app.store.lastLevelTest()).timeIntervalSince(start), 60, accuracy: 0.01)
+        XCTAssertEqual(try world.open().learner.level.known, result.level.known, accuracy: 0.03 * total, "opened again, the answers say the same")
     }
 
     func testQuickSort() async throws {

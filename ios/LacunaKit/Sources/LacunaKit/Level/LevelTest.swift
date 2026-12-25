@@ -70,10 +70,12 @@ public struct LevelTest: Sendable {
     private var seen: Set<WordID>
     private var random: SeededGenerator
 
-    /// `excluding`: words that were taught or asked before. `kind`: the first of these kinds in which a word can be asked.
+    /// `model`: what is known about the person. It only says where to begin. `excluding`: words that were taught or asked before. `kind`: the first of these kinds in which a word can be asked.
     public init(model: LevelModel, picker: WordPicker, length: Length, excluding: Set<WordID> = [], kind: @escaping @Sendable (WordID, [Kind]) -> Kind?, seed: UInt64) {
-        (self.model, self.picker, self.kind, seen) = (model, picker, kind, excluding)
-        (level, self.length, pages, asksQuestions) = (model.level(), length, length.pages, length != .short)
+        var begin = model
+        begin.fade()
+        (self.model, self.picker, self.kind, seen) = (begin, picker, kind, excluding)
+        (level, self.length, pages, asksQuestions) = (begin.level(), length, length.pages, length != .short)
         random = SeededGenerator(seed: seed)
         madeUpWords = picker.lexicon.madeUpWords().shuffled(using: &random)
         // not with "??": its right side is a closure, and Swift 6.4.3 does not let one change `self` in an init that sets constants

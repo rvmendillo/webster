@@ -16,7 +16,7 @@ I answer real questions, one at a time. Each fits my answers so far, and I see m
 3. **Given** I want it more exact, **When** I choose the Deep test, or go on after a Quick one, **Then** I am asked more questions.
 5. **Given** I answer right, **When** the next question comes, **Then** it is about a harder word than after a wrong answer, on the whole.
 6. **Given** every family was proven by right answers, **Then** my level is 100. **Given** one is missing or only claimed, **Then** it is 99.
-4. **Given** I took a test before, **When** I take another, **Then** it starts from what is known already and asks other words.
+4. **Given** I took a test before, **When** I take another, **Then** it starts near the level found before, measures anew, and asks other words. Its result is my level.
 
 ### User Story 2 - Known words leave my list safely (Priority: P1)
 Words I almost certainly know are not in my way, but the app does not trust itself blindly.

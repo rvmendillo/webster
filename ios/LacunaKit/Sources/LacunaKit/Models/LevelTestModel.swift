@@ -20,7 +20,7 @@ public final class LevelTestModel {
     public private(set) var tapped: Set<Int> = []
     @ObservationIgnored private let app: AppModel
     private var test: LevelTest?
-    @ObservationIgnored private var shown = Date.distantPast
+    @ObservationIgnored private var shown = Date.distantPast, began = Date.distantPast
     @ObservationIgnored private var before: Funnel?
 
     public init(app: AppModel) { self.app = app }
@@ -45,9 +45,9 @@ public final class LevelTestModel {
     /// A Quick test can go on with questions.
     public var canGoOn: Bool { test.map { $0.step == nil && $0.asked == 0 } ?? false }
 
-    /// Starts from what is known already, so a second test makes the first one sharper.
+    /// Begins where the person is likely to be, and measures anew from there.
     public func start() async {
-        screen = .preparing
+        (screen, began) = (.preparing, app.now)
         let (learner, maker, seed, length) = (app.learner, app.maker, app.services.seed(), length)
         (test, before) = await Task.detached {
             let kind: @Sendable (WordID, [Kind]) -> Kind? = { id, kinds in
@@ -110,9 +110,10 @@ public final class LevelTestModel {
     private func finish() async {
         guard let test, let before else { return }
         screen = .preparing
+        app.measured(test.model)
         let learner = app.learner, level = learner.level, total = Double(max(1, level.total))
         let (after, comparison) = await Task.detached { (learner.funnel(), Comparison(level, lexicon: learner.lexicon)) }.value
-        app.add(TestResult(test: Test.level.rawValue, date: app.now, seconds: 0, right: about(level.known), asked: level.total, low: level.low / total, high: level.high / total))
+        app.add(TestResult(test: Test.level.rawValue, date: app.now, seconds: app.now.timeIntervalSince(began), right: about(level.known), asked: level.total, low: level.low / total, high: level.high / total))
         screen = .result(LevelResult(level: level, comparison: comparison, before: before, after: after, madeUpClaimed: test.madeUpClaimed, madeUpAsked: test.madeUpAsked,
                                      alone: test.alone, inSentences: test.inSentences))
     }

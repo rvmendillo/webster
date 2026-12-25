@@ -100,7 +100,12 @@ public final class ProgressStore: Sendable {
 
     /// Everything the learner is made from.
     public func progress() throws -> SavedProgress {
-        SavedProgress(answers: try answers(), cards: try cards(), marks: try marks(), settings: try value(Settings.self, for: "settings") ?? Settings())
+        SavedProgress(answers: try answers(), cards: try cards(), marks: try marks(), settings: try value(Settings.self, for: "settings") ?? Settings(), lastLevelTest: try lastLevelTest())
+    }
+
+    /// When the last finished Level test began. Results of older versions of the app do not say how long the test took, and do not count.
+    func lastLevelTest() throws -> Date? {
+        try database.first("SELECT at - seconds FROM result WHERE test = ? AND seconds > 0 ORDER BY at DESC, id DESC", .text(Test.level.rawValue)) { $0.date(0) }
     }
 
     public func session() throws -> Session? { try value(Session.self, for: "session") }
@@ -172,8 +177,10 @@ public struct SavedProgress: Sendable {
     public var cards: [Card]
     public var marks: [String: Mark]
     public var settings: Settings
+    /// When the last Level test began: answers from before it count less for the level.
+    public var lastLevelTest: Date?
 
-    public init(answers: [Answer] = [], cards: [Card] = [], marks: [String: Mark] = [:], settings: Settings = Settings()) {
-        (self.answers, self.cards, self.marks, self.settings) = (answers, cards, marks, settings)
+    public init(answers: [Answer] = [], cards: [Card] = [], marks: [String: Mark] = [:], settings: Settings = Settings(), lastLevelTest: Date? = nil) {
+        (self.answers, self.cards, self.marks, self.settings, self.lastLevelTest) = (answers, cards, marks, settings, lastLevelTest)
     }
 }

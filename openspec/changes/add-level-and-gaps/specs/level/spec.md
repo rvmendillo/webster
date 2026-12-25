@@ -7,6 +7,10 @@ The Complete Level test, the default, SHALL show two pages of twelve words, two 
 - **WHEN** a question is answered right or wrong
 - **THEN** the level SHALL be worked out again and the next word SHALL be about as hard as the level is likely to be
 
+#### Scenario: Someone who answered a lot before
+- **WHEN** a Level test begins after hundreds of answers
+- **THEN** those SHALL count together no more than 20 answers of the test, ten right answers in a row SHALL raise the level by at least 3 of 100, and the result SHALL be the level of the app, also after it is opened again
+
 ### Requirement: Three lengths
 The user SHALL choose between the Complete test, a Deep test with up to 150 questions and a Quick test with eight pages of words and no questions. Questions SHALL stop early when the range is narrow enough. Each length SHALL give the number of families known with a 90% range.
 
