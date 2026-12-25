@@ -40,6 +40,16 @@ public struct QuestionMaker: Sendable {
     /// The meaning that is tested, as a test shows it.
     func tested(_ id: WordID) -> Sense? { lexicon.testedSense(id).flatMap { ord in lexicon.senses(of: id).first { $0.id == ord } } }
 
+    /// The tested meaning with the word itself hidden, when enough is left to know it by.
+    func clue(_ id: WordID) -> String? {
+        guard let sense = tested(id) else { return nil }
+        let shown = masker.hide(id, in: sense.brief)
+        return shown.count == 0 || Masker.saysEnough(shown.text) ? shown.text : nil
+    }
+
+    /// Whether two words are relatives or share a synonym, so that one meaning could be taken for the other.
+    func areClose(_ a: WordID, _ b: WordID) -> Bool { areRelated(a, b) }
+
     private func meaning(_ id: WordID, _ random: inout some RandomNumberGenerator) -> Question.Choice? {
         guard let sense = tested(id) else { return nil }
         let right = masker.hide(id, in: sense.brief)

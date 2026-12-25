@@ -15,7 +15,7 @@ struct LevelTestView: View {
     var body: some View {
         Stage(title: model.place.isEmpty ? "Level test" : model.place, progress: isAsking ? model.progress : nil, question: isAsking ? "Leave the Level test?" : nil) {
             VStack(spacing: 0) {
-                if isAsking, let level = model.level { LiveLevel(level: level).padding(.horizontal) }
+                if isAsking, let level = model.level { LiveLevel(level: level, momentum: model.momentum).padding(.horizontal) }
                 LevelTestContent(model: model, app: app) { dismiss() }.frame(maxHeight: .infinity)
             }
         }
@@ -121,6 +121,7 @@ struct LevelTestContent: View {
 /// The level while the questions go on. It moves with every answer.
 struct LiveLevel: View {
     let level: Level
+    let momentum: String?
 
     var body: some View {
         VStack(spacing: 2) {
@@ -131,6 +132,9 @@ struct LiveLevel: View {
             }
             .font(.subheadline)
             RangeBar(low: level.low, middle: level.known, high: level.high, total: Double(level.total)).accessibilityHidden(true)
+            // the line keeps its place when there is nothing to say
+            Text(momentum ?? " ").font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Color.brand(.amber)).frame(maxWidth: .infinity, alignment: .leading)
+                .contentTransition(.numericText()).accessibilityIdentifier("momentum")
         }
         .gentle(level.known)
         .accessibilityElement(children: .combine)

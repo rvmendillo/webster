@@ -8,6 +8,8 @@ Lacuna finds the words you do not know and teaches only those. Words count as fa
 
 One button starts, or continues, the session of the day: words that are due, checks of words that Lacuna assumes you know, and new words. A new word is asked before it is taught. If you know it, there is no lesson. Every answer is saved at once, so you can close the app at any time.
 
+*Word of the day* is one of your most useful gaps. Guess what it means, then uncover it.
+
 *Your list* shows how the dictionary shrinks to what is left.
 
 ## Tests
@@ -15,11 +17,12 @@ One button starts, or continues, the session of the day: words that are due, che
 | Group | Test | What it does |
 |---|---|---|
 | My level | Level test | Real questions, one at a time, from the whole dictionary. A right answer brings a harder word, a wrong one an easier word, and your level moves as you answer. **Complete** takes about 10 minutes, **Deep** about 25. **Quick** only asks you to tap the words you know, some of which are made up, and takes about 2 |
-| | Quick Sort | One word at a time: known or not |
+| | Quick Sort | One word at a time: throw the card right if you know it, left if not, or use the buttons |
 | | Dictionary Audit | 50 random words, for a score with its margin of error |
 | | Field test | One subject, such as food or law |
 | Words | Meaning, Reverse, Synonym, Opposite, Odd one out, Word parts, Recall, Dictation | One skill each |
 | Context | Fill the gap, Which meaning, Right use, Passage | How a word is used |
+| Play | Pairs | Match six words with their meanings, by tapping or dragging, against the clock. It keeps your fastest game and does not change your level |
 
 Your level goes from 0 to 100 and counts every word family there is, old and rare ones too. Level 100 means that you know them all: a Complete or Deep test without one mistake, or right answers for every family. Three right answers in a row bring harder words, up to the hardest there are. Your first mistake later takes 100 away again. Each Level test measures anew: answers from before it only say where to begin. Tests ask words that you were never asked first, and Progress shows how many were asked and proven.
 

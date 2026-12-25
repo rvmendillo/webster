@@ -16,7 +16,7 @@ I open the app and one button starts the right thing.
 3. **Given** I closed the app in the middle, **When** I open it, **Then** the button says *Continue*.
 
 ### User Story 2 - Take any test (Priority: P1)
-1. **Given** the Tests tab, **When** I look at it, **Then** I see 16 tests in three groups, each with what it measures, its length and my last result.
+1. **Given** the Tests tab, **When** I look at it, **Then** I see 16 tests in three groups and the game Pairs, each with what it measures, its length and my last result.
 2. **Given** a finished test, **When** I see the result, **Then** I can open each missed word and add the missed words to my study.
 
 ### User Story 3 - Look up a word (Priority: P2)

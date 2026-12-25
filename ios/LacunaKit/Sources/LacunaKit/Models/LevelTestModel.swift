@@ -36,6 +36,15 @@ public final class LevelTestModel {
     /// The level so far, while questions are asked: it moves with every answer, and its range gets narrower.
     public var level: Level? { test.flatMap { $0.asked > 0 ? $0.level : nil } }
 
+    /// What the last answer did: "+1.8", and from three right answers in a row "4 in a row: harder words now".
+    public var momentum: String? {
+        guard let test, test.asked > 1 else { return nil }
+        let points = (test.change * 10).rounded() / 10, move = points == 0 ? nil : (points > 0 ? "+" : "−") + String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), abs(points))
+        let row = test.streak >= 3 ? "\(test.streak) in a row: harder words now" : nil
+        let parts = [move, row].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     /// The share of the pages, or of the questions, that is done.
     public var progress: Double {
         guard let test else { return 0 }

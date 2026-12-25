@@ -18,6 +18,7 @@ struct TodayView: View {
                 SideBySide {
                     VStack(alignment: .leading, spacing: 20) {
                         plan(today)
+                        if let word = today.word { WordOfTheDayCard(word: word, app: app).id(word.word) }
                         if today.action != .takeLevelTest { finish(today, overview) }
                     }
                 } second: {
@@ -91,6 +92,30 @@ extension View {
             }
         }
         .sheet(isPresented: isShowing) { SettingsView(app: app).environment(app) }
+    }
+}
+
+/// A word to guess. A tap uncovers its meaning.
+struct WordOfTheDayCard: View {
+    let word: WordOfTheDay
+    let app: AppModel
+    @State private var isOpen = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Heading("Word of the day")
+            Text(app.lexicon.text(word.word)).font(.serif(.title, .bold)).minimumScaleFactor(0.6).accessibilityIdentifier("word-of-the-day")
+            if isOpen {
+                Text(Spoken.gaps(word.meaning)).accessibilityLabel(Spoken.aloud(word.meaning)).accessibilityIdentifier("day-meaning")
+                NavigationLink(value: WordRoute(id: word.word, app: app)) { Label("See “\(app.lexicon.text(word.word))”", systemImage: "character.book.closed").frame(minHeight: 44) }
+            } else {
+                Button("What could it mean? Uncover it") { isOpen = true }.buttonStyle(QuietButton()).accessibilityIdentifier("uncover")
+            }
+        }
+        .foregroundStyle(Color.brand(.ink))
+        .card()
+        .gentle(isOpen)
+        .sensoryFeedback(.selection, trigger: isOpen)
     }
 }
 

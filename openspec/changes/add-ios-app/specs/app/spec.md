@@ -14,6 +14,17 @@ Onboarding SHALL explain the idea, ask for minutes a day, offer the Level test a
 - **WHEN** the Level test is skipped
 - **THEN** the app SHALL work with a broad first estimate and offer the test on Today
 
+### Requirement: Things to play with
+The app SHALL offer Pairs, a game of six words and their meanings against the clock. It SHALL keep the fastest game, and its answers SHALL NOT change the level. Quick Sort SHALL let the user throw the word to either side, with buttons that do the same. Today SHALL show a word of the day whose meaning a tap uncovers. Movement SHALL stop when the system asks for less motion.
+
+#### Scenario: A game of Pairs
+- **WHEN** a word and its own meaning are chosen
+- **THEN** the pair SHALL be closed, and after the sixth pair the time SHALL be shown beside the fastest game
+
+#### Scenario: A wrong pair
+- **WHEN** a word and another meaning are chosen
+- **THEN** both cards SHALL shake, the miss SHALL be counted, and the level SHALL stay as it is
+
 ### Requirement: Sixteen tests
 The Tests tab SHALL list 16 tests in three groups with what each measures, its length and the last result. A result SHALL list the missed words and offer to study them.
 

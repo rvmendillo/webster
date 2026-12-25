@@ -23,9 +23,9 @@ final class BrandTests: XCTestCase {
         XCTAssertEqual([about(31_412), about(412), about(41.4), about(999.6)], [31_400, 410, 41, 1000])
     }
 
-    func testTheSixteenTests() {
-        XCTAssertEqual(Test.allCases.count, 16)
-        XCTAssertEqual(Test.Group.allCases.map { $0.tests.count }, [4, 8, 4])
+    func testTheSixteenTestsAndTheGame() {
+        XCTAssertEqual(Test.allCases.count, 17)
+        XCTAssertEqual(Test.Group.allCases.map { $0.tests.count }, [4, 8, 4, 1])
         XCTAssertEqual(Set(Test.allCases.compactMap(\.kind)).count, 12)
         for test in Test.allCases {
             XCTAssertFalse(test.title.isEmpty || test.summary.isEmpty || test.length.isEmpty || test.lengths.isEmpty || test.id.isEmpty)

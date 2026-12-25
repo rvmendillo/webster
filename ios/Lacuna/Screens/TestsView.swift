@@ -1,7 +1,7 @@
 import LacunaKit
 import SwiftUI
 
-/// The second tab: the sixteen tests.
+/// The second tab: the sixteen tests, and a game.
 struct TestsView: View {
     @Environment(AppModel.self) private var app
     @State private var open: Test?
@@ -29,6 +29,7 @@ struct TestsView: View {
             switch test {
             case .level: LevelTestView(app: app)
             case .quickSort: QuickSortView(app: app)
+            case .pairs: PairsView(app: app)
             default: TestView(test: test, app: app)
             }
         }
@@ -62,6 +63,7 @@ extension Test {
         case .level: "gauge.with.dots.needle.50percent"
         case .quickSort: "rectangle.stack"
         case .audit: "dice"
+        case .pairs: "square.on.square.dashed"
         case .field: "leaf"
         case .meaning: "text.quote"
         case .reverse: "arrow.uturn.left"

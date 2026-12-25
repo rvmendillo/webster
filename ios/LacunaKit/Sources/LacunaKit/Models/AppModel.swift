@@ -75,13 +75,14 @@ public struct Overview: Equatable, Sendable {
     public let isForecastEarly: Bool
     public let streak: Int
     public let answersToday: Int
+    public let word: WordOfTheDay?
 }
 
 extension Learner {
     public func overview(_ now: Date) -> Overview {
         let today = calendar.startOfDay(for: now)
         return Overview(date: now, edition: edition, known: known(now), grade: grade(now), funnel: funnel(), plan: plan(now, seed: UInt64(max(0, today.timeIntervalSince1970))), forecast: forecast(now),
-                        isForecastEarly: isForecastEarly, streak: streak(now), answersToday: days[today] ?? 0)
+                        isForecastEarly: isForecastEarly, streak: streak(now), answersToday: days[today] ?? 0, word: wordOfTheDay(gaps(), now))
     }
 }
 

@@ -1,13 +1,14 @@
 import Foundation
 
-/// The sixteen tests.
+/// The sixteen tests, and a game.
 public enum Test: String, CaseIterable, Identifiable, Sendable {
     case level, quickSort, audit, field
     case meaning, reverse, synonym, opposite, oddOneOut, wordParts, recall, dictation
     case fillTheGap, whichMeaning, rightUse, passage
+    case pairs
 
     public enum Group: String, CaseIterable, Identifiable, Sendable {
-        case level, words, context
+        case level, words, context, play
 
         public var id: String { rawValue }
 
@@ -16,6 +17,7 @@ public enum Test: String, CaseIterable, Identifiable, Sendable {
             case .level: "My level"
             case .words: "Words"
             case .context: "Context"
+            case .play: "Play"
             }
         }
 
@@ -27,7 +29,7 @@ public enum Test: String, CaseIterable, Identifiable, Sendable {
     /// The kind of question that a test is made of. The Level test, Quick Sort, the Audit and the Field test mix them.
     public var kind: Kind? {
         switch self {
-        case .level, .quickSort, .audit, .field: nil
+        case .level, .quickSort, .audit, .field, .pairs: nil
         case .meaning: .meaning
         case .reverse: .reverse
         case .synonym: .synonym
@@ -44,6 +46,7 @@ public enum Test: String, CaseIterable, Identifiable, Sendable {
     }
 
     public var group: Group {
+        if self == .pairs { return .play }
         guard let kind else { return .level }
         return Kind.context.contains(kind) ? .context : .words
     }
@@ -54,6 +57,7 @@ public enum Test: String, CaseIterable, Identifiable, Sendable {
         case .quickSort: "Quick Sort"
         case .audit: "Dictionary Audit"
         case .field: "Field test"
+        case .pairs: "Pairs"
         default: kind?.title ?? ""
         }
     }
@@ -65,6 +69,7 @@ public enum Test: String, CaseIterable, Identifiable, Sendable {
         case .quickSort: "Sort words fast: you know it, or you don't."
         case .audit: "50 words drawn at random from the whole dictionary."
         case .field: "20 words of one subject, such as food, law or plants."
+        case .pairs: "Match six words with their meanings, against the clock."
         case .meaning: "Choose what a word means."
         case .reverse: "Choose the word for a meaning."
         case .synonym: "Choose the word that means the same."
@@ -85,6 +90,7 @@ public enum Test: String, CaseIterable, Identifiable, Sendable {
         case .level: "2 to 25 minutes"
         case .quickSort: "2 minutes"
         case .audit: "50 questions"
+        case .pairs: "About 1 minute"
         case .field: "20 questions"
         case .passage: "1 to 5 passages"
         default: "10 to 30 questions"
@@ -98,6 +104,7 @@ public enum Test: String, CaseIterable, Identifiable, Sendable {
         case .quickSort: [50]
         case .audit: [Audit.length]
         case .field: [FieldTest.length]
+        case .pairs: [PairsModel.size]
         case .passage: [1, 3, 5]
         default: [10, 20, 30]
         }

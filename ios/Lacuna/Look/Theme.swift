@@ -38,6 +38,26 @@ extension View {
     func gentle<Value: Equatable>(_ value: Value) -> some View { modifier(Gentle(value: value)) }
 }
 
+extension View {
+    /// Shakes the head: each new number above 0 moves it once. It stays still when the user wants less motion.
+    func shake(_ times: Int) -> some View { modifier(Shake(times: times)) }
+}
+
+private struct Shake: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var isStill
+    let times: Int
+    func body(content: Content) -> some View {
+        content.keyframeAnimator(initialValue: 0.0, trigger: times) { view, x in view.offset(x: isStill || times == 0 ? 0 : x) } keyframes: { _ in
+            KeyframeTrack {
+                LinearKeyframe(8, duration: 0.06)
+                LinearKeyframe(-8, duration: 0.08)
+                LinearKeyframe(5, duration: 0.07)
+                LinearKeyframe(0, duration: 0.06)
+            }
+        }
+    }
+}
+
 private struct Gentle<Value: Equatable>: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var isStill
     let value: Value

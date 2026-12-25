@@ -24,7 +24,7 @@ deferred: []
 
 ## Tasks & Acceptance
 
-- [ ] The Tests tab lists all 16 tests in three groups: My level, Words, Context. Each shows what it measures, its length and the last result.
+- [ ] The Tests tab lists all 16 tests in three groups, My level, Words and Context, and the game Pairs under Play. Each shows what it measures, its length and the last result.
 - [ ] Word and context tests can use the words being learned, the gaps, or any words of the chosen sets.
 - [ ] A wrong answer shows the right one and the word's meaning, with a link to the word page.
 - [ ] A result shows the score, the time and the words missed, and offers to study them.

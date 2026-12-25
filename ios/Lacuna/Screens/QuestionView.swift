@@ -47,6 +47,7 @@ struct QuestionView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Label(question.verdict, systemImage: isRight ? "checkmark.circle.fill" : "arrow.uturn.backward.circle.fill")
                     .font(.title3.weight(.semibold))
+                    .symbolEffect(.bounce, options: .nonRepeating, value: question.isAnswered)
                     .foregroundStyle(Color.brand(isRight ? .right : .wrong))
                     .accessibilityFocused($isOnVerdict)
                     .accessibilityIdentifier("verdict")
@@ -194,6 +195,7 @@ struct OptionsView: View {
                 .contentShape(.rect(cornerRadius: 16))
             }
             .buttonStyle(.plain)
+            .shake(look(place)?.role == .wrong ? 1 : 0)
             .allowsHitTesting(!question.isAnswered)
             .accessibilityLabel(Spoken.aloud(option.text))
             .accessibilityValue(value(place, option))

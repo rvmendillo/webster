@@ -1,5 +1,24 @@
 import Foundation
 
+/// One word a day that the user probably does not know yet, to guess and to open. It stays all day, unless it leaves the list.
+public struct WordOfTheDay: Equatable, Sendable {
+    public let word: WordID
+    public let meaning: String
+}
+
+extension Learner {
+    /// From the most useful gaps, another one each day.
+    func wordOfTheDay(_ gaps: [WordID], _ now: Date) -> WordOfTheDay? {
+        let day = calendar.days(from: Date(timeIntervalSince1970: 0), to: now), maker = QuestionMaker(lexicon), first = Array(gaps.prefix(400))
+        // each word draws a number for the day, so a list that changes a little keeps its winner
+        let drawn = first.map { id -> (WordID, UInt64) in
+            var random = SeededGenerator(seed: UInt64(max(0, day)) << 32 | UInt64(id))
+            return (id, random.next())
+        }
+        return drawn.sorted { $0.1 < $1.1 }.map(\.0).lazy.compactMap { id in maker.clue(id).map { WordOfTheDay(word: id, meaning: $0) } }.first
+    }
+}
+
 /// The words of the Today screen.
 public struct Today: Equatable, Sendable {
     public enum Action: Equatable, Sendable { case takeLevelTest, start, goOn, nothing }
@@ -14,6 +33,7 @@ public struct Today: Equatable, Sendable {
     public let known: String
     public let knownRange: String
     public let finish: String
+    public let word: WordOfTheDay?
 
     public init(_ overview: Overview, session: Session?, hasLevel: Bool, now: Date, calendar: Calendar) {
         let plan = overview.plan
@@ -32,6 +52,7 @@ public struct Today: Equatable, Sendable {
         level = "Level \(overview.grade) of 100"
         known = "\(number(about(overview.known.known))) of \(number(overview.known.total))"
         knownRange = "between \(number(about(overview.known.low))) and \(number(about(overview.known.high)))"
+        word = overview.word
         finish = overview.forecast.wording(now, calendar: calendar) + (overview.isForecastEarly ? " This becomes more exact after a week of use." : "")
     }
 }
@@ -73,6 +94,7 @@ extension TestResult {
     public var wording: String {
         switch kindOfTest {
         case .level: "\(number(right)) words"
+        case .pairs: "\(Int(seconds.rounded())) seconds"
         case .audit: "\(percent(low ?? 0)) to \(percent(high ?? 1))"
         case .quickSort: "\(number(right)) of \(number(asked)) known"
         default: "\(number(right)) of \(number(asked))"

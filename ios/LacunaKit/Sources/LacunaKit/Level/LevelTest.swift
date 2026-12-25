@@ -68,9 +68,12 @@ public struct LevelTest: Sendable {
     public let pages: Int
     public let length: Length
     private var asksQuestions: Bool
-    /// Right answers in a row up to now, and the hardest word among them.
     private var hasUntapped = false
-    private var streak = 0, hardest = -Double.infinity
+    /// Right answers in a row up to now, and the hardest word among them.
+    public private(set) var streak = 0
+    private var hardest = -Double.infinity
+    /// By how many points of 100 the last answer moved the level.
+    public private(set) var change = 0.0
     private let picker: WordPicker
     private let kind: @Sendable (WordID, [Kind]) -> Kind?
     private var madeUpWords: [String]
@@ -128,7 +131,9 @@ public struct LevelTest: Sendable {
             alone.asked += 1
             alone.right += right ? 1 : 0
         }
+        let before = level.known
         level = model.level()
+        change = asked == 1 ? 0 : 100 * (level.known - before) / Double(max(1, level.total)) // the first one also leaves the pages behind
         step = nextQuestion()
     }
 

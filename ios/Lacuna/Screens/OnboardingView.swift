@@ -47,7 +47,7 @@ struct OnboardingView: View {
             VStack(spacing: 6) {
                 Text(test.place).font(.subheadline).foregroundStyle(Color.brand(.quiet))
                 GapBar(value: test.progress, label: "Done")
-                if let level = test.level { LiveLevel(level: level) }
+                if let level = test.level { LiveLevel(level: level, momentum: test.momentum) }
             }
             .padding(.horizontal)
         }

@@ -88,6 +88,36 @@ final class FlowTests: XCTestCase {
     }
 
     @MainActor
+    func testPairsAndTheWordOfTheDay() {
+        let d = Driver(self)
+        d.launch("-fresh", "-learner")
+        d.tap("uncover")
+        d.see("day-meaning")
+        d.shot("word-of-the-day")
+        d.tab("Tests")
+        d.tap("test-pairs")
+        d.see("pair-word-0", 40)
+        d.shot("pairs")
+        d.tap("pair-word-0")
+        d.tap("pair-meaning-1") // a wrong pair first
+        for pair in 0..<6 {
+            d.tap("pair-word-\(pair)")
+            d.tap("pair-meaning-\(pair)")
+        }
+        d.see("score")
+        d.shot("pairs-result")
+        d.tap("done")
+        // a word card is thrown to the right
+        d.tap("test-quickSort")
+        let card = d.see("headword", 40), before = card.label
+        card.swipeRight(velocity: .fast)
+        let next = expectation(for: NSPredicate(format: "label != %@", before), evaluatedWith: d.element("headword"))
+        wait(for: [next], timeout: 10)
+        d.shot("quick-sort")
+        d.tap("close")
+    }
+
+    @MainActor
     func testSearchAndTheOfficialEntry() {
         let d = Driver(self)
         d.launch("-fresh", "-learner", "-key")

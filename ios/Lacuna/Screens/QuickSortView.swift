@@ -6,6 +6,9 @@ struct QuickSortView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var model: QuickSortModel
     @State private var isStudying = false
+    /// How far the card is dragged.
+    @State private var pull = 0.0
+    @Environment(\.accessibilityReduceMotion) private var isStill
     let app: AppModel
 
     init(app: AppModel) {
@@ -29,8 +32,8 @@ struct QuickSortView: View {
     private func asking(_ word: String) -> some View {
         VStack(spacing: 24) {
             Spacer(minLength: 0)
-            Text(word).font(.system(size: 52, weight: .bold, design: .serif)).minimumScaleFactor(0.4).lineLimit(1).foregroundStyle(Color.brand(.ink)).padding(.horizontal).accessibilityIdentifier("headword")
-            Text("Do you know what it means? Some words are made up.").foregroundStyle(Color.brand(.quiet)).multilineTextAlignment(.center)
+            card(word).id(model.done)
+            Text("Do you know what it means? Drag the card right if you do, left if you do not. Some words are made up.").foregroundStyle(Color.brand(.quiet)).multilineTextAlignment(.center)
             Spacer(minLength: 0)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 14) { buttons }.frame(minWidth: 320)
@@ -44,6 +47,36 @@ struct QuickSortView: View {
         }
         .sensoryFeedback(.selection, trigger: model.done)
     }
+
+    /// The word on a card that can be thrown to one side. The buttons do the same.
+    private func card(_ word: String) -> some View {
+        let isKnown = pull > 0, strength = min(1, abs(pull) / Self.far)
+        return Text(word).font(.system(size: 52, weight: .bold, design: .serif)).minimumScaleFactor(0.4).lineLimit(1).foregroundStyle(Color.brand(.ink)).padding(.horizontal, 24)
+            .accessibilityIdentifier("headword")
+            .frame(maxWidth: .infinity, minHeight: 220)
+            .background(Color.brand(.card), in: .rect(cornerRadius: 28))
+            .overlay { RoundedRectangle(cornerRadius: 28).strokeBorder(Color.brand(strength < 0.2 ? .line : isKnown ? .right : .wrong), lineWidth: 1.5 + 2 * strength) }
+            .overlay(alignment: isKnown ? .topLeading : .topTrailing) {
+                Label(isKnown ? "I know it" : "I don't know it", systemImage: isKnown ? "checkmark.circle.fill" : "questionmark.circle.fill")
+                    .font(.headline).foregroundStyle(Color.brand(isKnown ? .right : .wrong)).padding(16).opacity(strength).accessibilityHidden(true)
+            }
+            .rotationEffect(.degrees(isStill ? 0 : pull / 22))
+            .offset(x: pull)
+            .gesture(DragGesture(minimumDistance: 12).onChanged { pull = $0.translation.width }.onEnded { drag in
+                // far enough, or thrown
+                guard abs(drag.translation.width) > Self.far || abs(drag.predictedEndTranslation.width) > 3 * Self.far else {
+                    withAnimation(isStill ? nil : .snappy) { pull = 0 }
+                    return
+                }
+                model.sort(known: drag.translation.width > 0)
+                pull = 0
+            })
+            .sensoryFeedback(.impact(weight: .light), trigger: strength == 1) { $1 && !$0 }
+            .transition(isStill ? .opacity : .scale(scale: 0.9).combined(with: .opacity))
+            .readable(560)
+    }
+
+    private static let far = 110.0
 
     @ViewBuilder private var buttons: some View {
         Button("I don't know it") { model.sort(known: false) }.buttonStyle(QuietButton()).keyboardShortcut(.leftArrow, modifiers: []).accessibilityIdentifier("unknown")

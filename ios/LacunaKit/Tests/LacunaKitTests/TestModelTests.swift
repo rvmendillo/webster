@@ -119,6 +119,68 @@ import XCTest
     }
 }
 
+/// The game on the screen.
+@MainActor final class PairsModelTests: XCTestCase {
+    func testAGame() async throws {
+        let world = World(self), app = try world.open(), model = PairsModel(app: app)
+        await model.start()
+        XCTAssertEqual(model.screen, .playing)
+        XCTAssertEqual([model.words.count, model.meanings.count, Set(model.words.map(\.word)).count], [6, 6, 6])
+        XCTAssertEqual(Set(model.words.map(\.word)), Set(model.meanings.map(\.word)))
+        let (a, b) = (model.words[0], model.words[1])
+        func meaning(of card: PairsModel.Card) -> PairsModel.Card { model.meanings.first { $0.word == card.word }! }
+        model.tap(a)
+        model.tap(a)
+        XCTAssertNil(model.chosen, "a second tap takes it back")
+        model.tap(a)
+        model.tap(b)
+        XCTAssertEqual(model.chosen, b, "another word instead")
+        model.tap(meaning(of: a))
+        XCTAssertEqual([model.misses, model.wrong.count, model.found.count], [1, 2, 0])
+        world.wait(30)
+        for card in model.words {
+            model.tap(meaning(of: card))
+            model.tap(card)
+            model.tap(card)
+        }
+        guard case .result(let outcome) = model.screen else { return XCTFail() }
+        XCTAssertEqual([outcome.seconds, Double(outcome.misses)], [30, 1])
+        XCTAssertEqual(Set(outcome.missed), [a.word, b.word])
+        XCTAssertTrue(outcome.isBest)
+        XCTAssertEqual([app.bestPairs, 30], [30, 30])
+        XCTAssertEqual(app.results.first?.wording, "30 seconds")
+        XCTAssertEqual(app.learner.level.answers, 0, "a game says nothing about the level")
+
+        await model.start()
+        world.wait(40)
+        for card in model.words { model.tap(card); model.tap(meaning(of: card)) }
+        guard case .result(let second) = model.screen else { return XCTFail() }
+        XCTAssertEqual(second.best, 30)
+        XCTAssertFalse(second.isBest)
+        model.tap(a)
+        XCTAssertNil(model.chosen, "the game is over")
+    }
+
+    func testMeaningsCannotBeTakenForOneAnother() throws {
+        let learner = makeLearner()
+        for seed in 1...40 as ClosedRange<UInt64> {
+            let pairs = PairsModel.pairs(learner, Words.maker, seed: seed)
+            XCTAssertEqual(pairs.count, PairsModel.size)
+            for (i, one) in pairs.enumerated() { for other in pairs.dropFirst(i + 1) { XCTAssertFalse(Words.maker.areClose(one.word, other.word)) } }
+        }
+    }
+
+    func testNothingToPlayWith() async throws {
+        let app = try World(self).open()
+        var settings = Settings()
+        settings.tiers = []
+        app.change(settings)
+        let model = PairsModel(app: app)
+        await model.start()
+        XCTAssertEqual(model.screen, .nothing)
+    }
+}
+
 /// The Level test and Quick Sort on the screen.
 @MainActor final class SortingModelTests: XCTestCase {
     private func page(_ model: LevelTestModel) -> [String]? { if case .page(let words) = model.screen { words } else { nil } }
@@ -196,6 +258,7 @@ import XCTest
         let level = try XCTUnwrap(model.level), margin = level.margin
         await model.next()
         XCTAssertGreaterThan(model.progress, 0)
+        XCTAssertNil(model.momentum)
         let kinds = await answerQuestions(model) { $0 % 2 == 0 }
         XCTAssertGreaterThan(kinds.count { $0 == .fillTheGap }, 8, "in sentences")
         XCTAssertGreaterThan(Set(kinds).count, 3, "\(kinds)")
@@ -254,6 +317,7 @@ import XCTest
         }
         world.wait(60)
         _ = await answerQuestions(model) { _ in true }
+        XCTAssertTrue(model.momentum?.hasSuffix(" in a row: harder words now") ?? false, model.momentum ?? "")
         let result = try XCTUnwrap(result(model))
         XCTAssertEqual(result.headline, "Level 100 of 100")
         XCTAssertTrue(result.size.contains("you know all 83,284 word families"), result.size)

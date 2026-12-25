@@ -309,13 +309,26 @@ import XCTest
         let overview = try XCTUnwrap(app.overview)
         func today(reviews: Int = 0, new: Int = 0, waiting: Int = 0) -> Today {
             let plan = Plan(reviews: Array(1...max(1, reviews)).filter { $0 <= reviews }, new: Array(1...max(1, new)).filter { $0 <= new }, checks: [], waiting: waiting, seconds: 600)
-            return Today(Overview(date: day(0), edition: 0, known: overview.known, grade: overview.grade, funnel: overview.funnel, plan: plan, forecast: overview.forecast, isForecastEarly: false, streak: 0, answersToday: 0),
+            return Today(Overview(date: day(0), edition: 0, known: overview.known, grade: overview.grade, funnel: overview.funnel, plan: plan, forecast: overview.forecast, isForecastEarly: false, streak: 0, answersToday: 0, word: overview.word),
                          session: nil, hasLevel: true, now: day(0), calendar: utc)
         }
         XCTAssertEqual(today().action, .nothing)
         XCTAssertEqual(today(reviews: 1, new: 2).plan, "1 review, 2 new words: about 10 minutes")
         XCTAssertEqual(today(reviews: 3, waiting: 40).plan, "3 reviews: about 10 minutes. 40 reviews will wait")
         XCTAssertFalse(today().finish.contains("a week of use"))
+    }
+
+    func testTheWordOfTheDay() async throws {
+        let app = try levelled(World(self)), learner = app.learner, gaps = learner.gaps()
+        let first = try XCTUnwrap(learner.wordOfTheDay(gaps, day(3)))
+        XCTAssertTrue(gaps.prefix(400).contains(first.word))
+        XCTAssertFalse(first.meaning.isEmpty)
+        XCTAssertEqual(learner.wordOfTheDay(gaps, day(3, hour: 23)), first, "the same all day")
+        XCTAssertEqual(learner.wordOfTheDay(gaps.filter { $0 == first.word || !gaps.prefix(10).contains($0) }, day(3))?.word, first.word, "though ten others were studied")
+        XCTAssertGreaterThan(Set((0..<10).compactMap { learner.wordOfTheDay(gaps, day($0))?.word }).count, 7, "another one each day")
+        XCTAssertNil(learner.wordOfTheDay([], day(3)))
+        await app.refresh()
+        XCTAssertEqual(app.today?.word?.word, app.overview?.word?.word)
     }
 
     func testTheDateOfTheEnd() async {
