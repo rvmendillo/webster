@@ -132,6 +132,42 @@ struct SideBySide<First: View, Second: View>: View {
     }
 }
 
+/// As many columns of one width as fit. Not lazy: a short list does not need that, and its height is the same wherever the page is scrolled to.
+struct Columns: Layout {
+    let least: CGFloat
+    var space: CGFloat = 16
+    var rowSpace: CGFloat = 10
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        // a parent may ask with no width, or with an endless one
+        let width = min(10_000, max(1, proposal.width ?? least)), rows = heights(subviews, columns(width))
+        return CGSize(width: width, height: rows.reduce(0, +) + rowSpace * CGFloat(max(0, rows.count - 1)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let columns = columns(bounds.width)
+        var top = bounds.minY
+        for (row, height) in heights(subviews, columns).enumerated() {
+            for place in 0..<columns.count where row * columns.count + place < subviews.count {
+                let left = bounds.minX + CGFloat(place) * (columns.width + space)
+                subviews[row * columns.count + place].place(at: CGPoint(x: left, y: top + height / 2), anchor: .leading, proposal: ProposedViewSize(width: columns.width, height: height))
+            }
+            top += height + rowSpace
+        }
+    }
+
+    private func columns(_ width: CGFloat) -> (count: Int, width: CGFloat) {
+        let count = max(1, Int((width + space) / (least + space)))
+        return (count, max(0, (width - space * CGFloat(count - 1)) / CGFloat(count)))
+    }
+
+    private func heights(_ subviews: Subviews, _ columns: (count: Int, width: CGFloat)) -> [CGFloat] {
+        stride(from: 0, to: subviews.count, by: columns.count).map { first in
+            (first..<min(first + columns.count, subviews.count)).map { subviews[$0].sizeThatFits(ProposedViewSize(width: columns.width, height: nil)).height }.max() ?? 0
+        }
+    }
+}
+
 /// Lays its parts out like words in a line, and starts a new line when one is full.
 struct Flow: Layout {
     var space: CGFloat = 8

@@ -92,7 +92,7 @@ struct ProgressScreen: View {
         VStack(alignment: .leading, spacing: 12) {
             Heading("Your list from A to Z")
             Text("The share that is known, assumed known or mastered.").font(.footnote).foregroundStyle(Color.brand(.quiet))
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 16)], spacing: 10) {
+            Columns(least: 130) {
                 ForEach(page.letters) { letter in
                     HStack(spacing: 8) {
                         Text(letter.id).font(.serif(.body, .bold)).frame(minWidth: 20).accessibilityHidden(true)

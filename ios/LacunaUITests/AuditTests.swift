@@ -55,6 +55,7 @@ final class AuditTests: XCTestCase {
         let began = Date()
         // one kind at a time, because a slow simulator does not finish them all before the audit gives up
         for kind in [XCUIAccessibilityAuditType.contrast, .elementDetection, .hitRegion, .sufficientElementDescription, .textClipped, .trait] {
+            print("\nAUDIT NOW \(place): \(kind.rawValue)") // the last of these in the log names the audit that never came back
             var found = try problems(d, kind, in: free)
             // a real problem is there each time; one that comes from a screen that was still being drawn is not
             if !found.isEmpty { found.formIntersection(try problems(d, kind, in: free)) }

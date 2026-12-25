@@ -78,9 +78,10 @@ struct Driver {
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: spot.x - app.frame.minX, dy: spot.y - app.frame.minY))
     }
 
-    /// Moves the page by a little more than half of what is free. A swipe would throw it, and jump over things on a low screen.
+    /// Moves the page by a little more than half of what is free, or less on a large screen, where a finger beside a sheet would close it.
+    /// A swipe would throw the page, and jump over things on a low screen.
     func scroll(down: Bool) {
-        let free = free, low = CGPoint(x: free.midX, y: free.minY + 0.8 * free.height), high = CGPoint(x: free.midX, y: free.minY + 0.2 * free.height)
+        let free = free, way = min(190, 0.3 * free.height), low = CGPoint(x: free.midX, y: free.midY + way), high = CGPoint(x: free.midX, y: free.midY - way)
         point(down ? low : high).press(forDuration: 0.05, thenDragTo: point(down ? high : low), withVelocity: .default, thenHoldForDuration: 0.1)
     }
 
