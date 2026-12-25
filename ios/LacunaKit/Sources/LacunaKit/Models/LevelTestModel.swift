@@ -111,12 +111,12 @@ public final class LevelTestModel {
     private func finish() async {
         guard let test, let before else { return }
         screen = .preparing
-        app.measured(test.model)
+        app.measured(test.model, isPerfect: test.isPerfect)
         let learner = app.learner, level = learner.level, total = Double(max(1, level.total))
         let (after, comparison) = await Task.detached { (learner.funnel(), Comparison(level, lexicon: learner.lexicon)) }.value
-        app.add(TestResult(test: Test.level.rawValue, date: app.now, seconds: app.now.timeIntervalSince(began), right: about(level.known), asked: level.total, low: level.low / total, high: level.high / total))
+        app.add(TestResult(test: Test.level.rawValue, date: app.now, seconds: app.now.timeIntervalSince(began), right: test.isPerfect ? level.total : min(level.total - 1, about(level.known)), asked: level.total, low: level.low / total, high: level.high / total))
         screen = .result(LevelResult(level: level, comparison: comparison, before: before, after: after, madeUpClaimed: test.madeUpClaimed, madeUpAsked: test.madeUpAsked,
-                                     alone: test.alone, inSentences: test.inSentences))
+                                     alone: test.alone, inSentences: test.inSentences, isPerfect: test.isPerfect))
     }
 }
 
@@ -127,12 +127,17 @@ public struct LevelResult: Sendable {
     /// The list before and after the test.
     public let before: Funnel, after: Funnel
     public let madeUpClaimed: Int, madeUpAsked: Int, alone: Learner.Score, inSentences: Learner.Score
+    /// Not one mistake, up to the hardest words.
+    public let isPerfect: Bool
 
-    public var headline: String { "Level \(level.grade) of 100" }
-    public var size: String { "You know about \(number(about(level.known))) of all \(number(level.total)) word families." }
+    public var headline: String { "Level \(isPerfect ? 100 : level.grade) of 100" }
+    public var size: String {
+        if isPerfect { return "You got everything right, up to the hardest words there are. As far as a test can tell, you know all \(number(level.total)) word families." }
+        return "You know about \(number(about(level.known))) of all \(number(level.total)) word families."
+    }
     public var range: String { "Nine times out of ten the true number is between \(number(about(level.low))) and \(number(about(level.high)))." }
     /// What 100 means.
-    public static let top = "The scale counts every word, old and rare ones too. Level 100 means that you proved every one of them, so a test alone gives 99 at most."
+    public static let top = "The scale counts every word, old and rare ones too. Level 100 means that you know them all: a Complete or Deep test without one mistake, or proof of every word."
 
     /// How well words were understood alone and in sentences. Nil when no questions were asked.
     public var comprehension: String? {

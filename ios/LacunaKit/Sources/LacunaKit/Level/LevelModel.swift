@@ -111,8 +111,8 @@ public struct LevelModel: Sendable {
     /// Families known for each combination of ability and slope.
     private let sizes: [Double]
 
-    /// `older`: the answers from before the last Level test.
-    public init(bank: WordBank, older: [Evidence] = [], evidence: [Evidence] = []) {
+    /// `older`: the answers from before the last Level test, which count together no more than `most`, or 20.
+    public init(bank: WordBank, older: [Evidence] = [], kept most: Double? = nil, evidence: [Evidence] = []) {
         self.bank = bank
         let (a, s, f) = (Self.abilities.count, Self.slopes.count, Self.falseClaims.count)
         var weights = [Double](), sizes = [Double]()
@@ -125,7 +125,7 @@ public struct LevelModel: Sendable {
             }
         }
         (start, logWeights, self.sizes) = (weights, weights, sizes)
-        let kept = min(Self.keptAnswers, Double(older.count))
+        let kept = min(most ?? Self.keptAnswers, Double(older.count))
         counted = kept + Double(evidence.count)
         // thousands of answers become a few hundred different ones, so the app opens fast after years of use
         var together: [Evidence: Double] = [:]
@@ -142,13 +142,13 @@ public struct LevelModel: Sendable {
     }
 
     /// Makes all answers so far count no more than a few, before a test that measures anew.
-    mutating func fade() {
-        let most = Self.trust * Self.keptAnswers
+    mutating func fade(to kept: Double = keptAnswers) {
+        let most = Self.trust * kept
         guard sum > most else { return }
         let part = most / sum
         for i in logWeights.indices { logWeights[i] = start[i] + (logWeights[i] - start[i]) * part }
         byField = byField.mapValues { $0.mapValues { $0 * part } }
-        (counted, sum) = (Self.keptAnswers, most)
+        (counted, sum) = (kept, most)
     }
 
     public mutating func add(_ evidence: Evidence) {

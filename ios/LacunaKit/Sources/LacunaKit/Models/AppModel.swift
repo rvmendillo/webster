@@ -144,7 +144,7 @@ public final class AppModel {
     func add(_ answers: [Answer]) { save(learner.add(answers)) }
 
     /// A Level test is over: the level is what it found.
-    func measured(_ model: LevelModel) { learner.measured(model) }
+    func measured(_ model: LevelModel, isPerfect: Bool) { learner.measured(model, isPerfect: isPerfect) }
 
     func teach(_ id: WordID) { save(learner.teach(id, at: now)) }
 

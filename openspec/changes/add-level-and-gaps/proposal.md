@@ -8,7 +8,7 @@ Nobody should study words they already know. A test can estimate which those are
 ## What Changes
 - A level model that gives each word a chance of being known, from few answers.
 - Four tests: Level test, Quick Sort, Dictionary Audit, Field test. The Level test asks real questions that follow the answers (Complete or Deep), or has nothing to do but tap the words one knows (Quick).
-- A level from 0 to 100 over every family of the dictionary. 100 takes proof of all of them.
+- A level from 0 to 100 over every family of the dictionary. 100 means every word: a Complete or Deep test without one mistake, which climbs to the hardest words there are, or proof of every family.
 - The level is compared with the Common European Framework, with exams of several countries and with native speakers, from published numbers.
 - Words at 95% or more are assumed known and are checked in every session. The threshold rises when checks fail.
 - The list of gaps: family heads, most useful first, and the funnel from all words to what is left.

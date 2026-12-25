@@ -21,7 +21,7 @@ One button starts, or continues, the session of the day: words that are due, che
 | Words | Meaning, Reverse, Synonym, Opposite, Odd one out, Word parts, Recall, Dictation | One skill each |
 | Context | Fill the gap, Which meaning, Right use, Passage | How a word is used |
 
-Your level goes from 0 to 100 and counts every word family there is, old and rare ones too. A test alone gives 99 at most. Level 100 means that you proved every family with right answers. Each Level test measures anew: answers from before it only say where to begin. Tests ask words that you were never asked first, and Progress shows how many were asked and proven.
+Your level goes from 0 to 100 and counts every word family there is, old and rare ones too. Level 100 means that you know them all: a Complete or Deep test without one mistake, or right answers for every family. Three right answers in a row bring harder words, up to the hardest there are. Your first mistake later takes 100 away again. Each Level test measures anew: answers from before it only say where to begin. Tests ask words that you were never asked first, and Progress shows how many were asked and proven.
 
 After the Level test, *How this compares* sets your vocabulary beside the European levels A1 to C2, exams and school systems of several countries, and native speakers. It compares vocabulary only: those exams test reading, listening, writing and speaking too.
 

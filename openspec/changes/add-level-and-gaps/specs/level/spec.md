@@ -27,7 +27,11 @@ The user SHALL choose between the Complete test, a Deep test with up to 150 ques
 - **THEN** the questions SHALL follow, and the result SHALL be worked out again
 
 ### Requirement: The level counts every word
-The level SHALL go from 0 to 100 and SHALL count every family of every set, whatever sets are studied. An estimate SHALL give 99 at most. The level SHALL be 100 only when right answers have proven every family; a claim SHALL NOT count as proof. Every family SHALL be possible to ask, and tests SHALL prefer words that were never asked.
+The level SHALL go from 0 to 100 and SHALL count every family of every set, whatever sets are studied. The level SHALL be 100 after a Complete or Deep test without a mistake, until the next mistake, and when right answers have proven every family. A claim SHALL NOT count as proof. Every family SHALL be possible to ask, and tests SHALL prefer words that were never asked.
+
+#### Scenario: Everything right
+- **WHEN** every question of a Complete test was answered right and every real word on its pages was tapped, but no made-up one
+- **THEN** the test SHALL have reached the hardest words and the level SHALL be 100
 
 #### Scenario: One word is missing
 - **WHEN** every family but one is proven, and that one is only claimed

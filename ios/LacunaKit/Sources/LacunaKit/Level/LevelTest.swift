@@ -48,6 +48,10 @@ public struct LevelTest: Sendable {
     public static let size = 12, madeUp = 2
     /// Half of the questions are about the word alone and half about a sentence. A word that cannot be asked one way is asked another way.
     static let mix: [[Kind]] = [[.meaning], [.fillTheGap], [.reverse], [.fillTheGap], [.synonym, .opposite], [.fillTheGap]]
+    /// What was known before the questions counts no more than so many answers.
+    static let startAnswers = 4.0
+    /// How much harder the next word gets after three right answers in a row.
+    static let climb = 0.4
     static let kinds: [Kind] = [.meaning, .reverse, .synonym, .opposite, .fillTheGap]
 
     public private(set) var model: LevelModel
@@ -64,6 +68,9 @@ public struct LevelTest: Sendable {
     public let pages: Int
     public let length: Length
     private var asksQuestions: Bool
+    /// Right answers in a row up to now, and the hardest word among them.
+    private var hasUntapped = false
+    private var streak = 0, hardest = -Double.infinity
     private let picker: WordPicker
     private let kind: @Sendable (WordID, [Kind]) -> Kind?
     private var madeUpWords: [String]
@@ -90,6 +97,7 @@ public struct LevelTest: Sendable {
             let isKnown = known.contains(place)
             if let id = entry.word {
                 model.add(.claim(difficulty: picker.lexicon.difficulty(id), field: picker.lexicon.field(id), known: isKnown))
+                if !isKnown { hasUntapped = true }
             } else {
                 model.add(.madeUp(claimed: isKnown))
                 madeUpAsked += 1
@@ -112,6 +120,7 @@ public struct LevelTest: Sendable {
     public mutating func answer(right: Bool) {
         guard case .question(let id, let kind) = step else { return }
         model.add(.question(difficulty: picker.lexicon.difficulty(id), field: picker.lexicon.field(id), right: right, luck: kind.luck, claimed: false))
+        (streak, hardest) = right ? (streak + 1, max(hardest, picker.lexicon.difficulty(id))) : (0, -.infinity)
         if kind.skill == .context {
             inSentences.asked += 1
             inSentences.right += right ? 1 : 0
@@ -126,16 +135,29 @@ public struct LevelTest: Sendable {
     /// The share of the questions that is done, if all are needed. The test often ends earlier.
     public var progress: Double { Double(asked) / Double(length.most) }
 
+    /// Everything was right: each question up to the hardest words there are, and each real word on the pages was known, but no made-up
+    /// one. As far as a test can tell, this person knows every word.
+    public var isPerfect: Bool { step == nil && asked >= length.fewest && right == asked && !hasUntapped && madeUpClaimed == 0 }
+
     private mutating func nextQuestion() -> Step? {
         guard asksQuestions, asked < length.most, asked < length.fewest || level.margin > length.goal else { return nil }
+        // the pages, and everything before the test, only say where to begin: the questions make the level
+        if asked == 0 { model.fade(to: Self.startAnswers) }
         let first = Self.mix[asked % Self.mix.count], kinds = first + Self.kinds.filter { !first.contains($0) }
         for _ in 0..<50 {
             let seen = seen
-            guard let id = picker.word(near: model.likelyAbility(&random), &random, where: { !seen.contains($0) }) else { return nil }
+            guard let id = picker.word(near: nextDifficulty(), &random, where: { !seen.contains($0) }) else { return nil }
             self.seen.insert(id)
             if let kind = kind(id, kinds) { return .question(id, kind) }
         }
         return nil
+    }
+
+    /// As hard as the level is likely to be. After three right answers in a row each next word is harder than all of those, up to the
+    /// hardest words there are, so nobody gets everything right without having met them.
+    private mutating func nextDifficulty() -> Double {
+        let likely = model.likelyAbility(&random)
+        return streak < 3 ? likely : max(likely, hardest + Self.climb)
     }
 
     private mutating func nextPage() -> Step? {

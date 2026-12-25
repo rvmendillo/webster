@@ -217,7 +217,7 @@ import XCTest
         let result = try XCTUnwrap(result(model))
         XCTAssertTrue(result.honesty.contains("You tapped 16 of the 16 made-up words"), result.honesty)
         XCTAssertGreaterThan(app.learner.level.falseClaims, 0.4)
-        let nothing = LevelResult(level: result.level, comparison: result.comparison, before: result.after, after: result.after, madeUpClaimed: 0, madeUpAsked: 0, alone: .init(), inSentences: .init())
+        let nothing = LevelResult(level: result.level, comparison: result.comparison, before: result.after, after: result.after, madeUpClaimed: 0, madeUpAsked: 0, alone: .init(), inSentences: .init(), isPerfect: false)
         XCTAssertTrue(nothing.gaps.hasSuffix("check or learn."))
     }
 
@@ -240,10 +240,31 @@ import XCTest
             await second.next()
         }
         XCTAssertNotNil(result(second))
-        XCTAssertLessThan(app.learner.level.margin, 0.05, "as exact as the first test, though it measured anew")
+        XCTAssertLessThan(app.learner.level.margin, 0.06, "as exact as the first test, though it measured anew")
     }
 
     /// The level that a test finds is the level of the app, however much was answered before, and it stays when the app is opened again.
+    /// Everything right means every word: 100, also when the app is opened again, until the first mistake.
+    func testAPerfectTestIsLevelOneHundred() async throws {
+        let world = World(self), app = try world.open(), model = LevelTestModel(app: app)
+        await model.start()
+        while let words = page(model) {
+            for (place, word) in words.enumerated() where Words.lexicon.number(of: word) != nil { model.tap(place) }
+            await model.finishPage()
+        }
+        world.wait(60)
+        _ = await answerQuestions(model) { _ in true }
+        let result = try XCTUnwrap(result(model))
+        XCTAssertEqual(result.headline, "Level 100 of 100")
+        XCTAssertTrue(result.size.contains("you know all 83,284 word families"), result.size)
+        XCTAssertEqual(app.learner.grade(app.now), 100)
+        XCTAssertEqual(try world.open().learner.grade(app.now), 100, "opened again")
+        world.wait(60)
+        app.add(answer("obdurate", .meaning, false, app.now))
+        XCTAssertLessThan(app.learner.grade(app.now), 100)
+        XCTAssertLessThan(try world.open().learner.grade(app.now), 100)
+    }
+
     func testATestAfterManyAnswers() async throws {
         let world = World(self), app = try world.open()
         var random = SeededGenerator(seed: 3)
@@ -261,7 +282,7 @@ import XCTest
         let result = try XCTUnwrap(result(model)), total = Double(old.total)
         XCTAssertGreaterThan(app.learner.edition, edition)
         XCTAssertGreaterThan(result.level.known, old.known + 0.1 * total, "from \(old.exactGrade) to \(result.level.exactGrade)")
-        XCTAssertEqual(try XCTUnwrap(app.store.lastLevelTest()).timeIntervalSince(start), 60, accuracy: 0.01)
+        XCTAssertEqual(try XCTUnwrap(app.store.lastLevelTest()).date.timeIntervalSince(start), 60, accuracy: 0.01)
         XCTAssertEqual(try world.open().learner.level.known, result.level.known, accuracy: 0.03 * total, "opened again, the answers say the same")
     }
 

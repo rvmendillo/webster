@@ -32,12 +32,14 @@ The compiler makes a function of every fallback after `??`. Those that cannot oc
 
 | | Goal | Quick | Complete | Deep |
 |---|---|---|---|---|
-| Words and questions, on average | | 96 | 86 | 159 |
-| Median error, share of the dictionary | 3% or less | 1.9% | 2.0% | 1.6% |
-| Median error of over-claimers | | 2.6% | 2.7% | 1.8% |
-| Half of the 90% range | | 6.2% | 6.4% | 5.2% |
-| The 90% range holds the truth | 85% or more | 92% | 91% | 93% |
-| Assumed-known words that are not known | 5% or less | 1.7% | 1.9% | 1.8% |
+| Words and questions, on average | | 96 | 88 | 162 |
+| Median error, share of the dictionary | 3% or less | 1.9% | 2.2% | 1.7% |
+| Median error of over-claimers | | 2.6% | 2.3% | 1.8% |
+| Half of the 90% range | | 6.2% | 7.2% | 5.4% |
+| The 90% range holds the truth | 85% or more | 92% | 93% | 94% |
+| Assumed-known words that are not known | 5% or less | 1.7% | 2.0% | 1.9% |
+
+Someone who gets everything right ends at 99% of all words or just under it, whatever they had answered before, and the app calls that level 100. One mistake gives 99 at most.
 
 The Quick test is as exact as the Complete one here because the simulated learners judge their own knowledge well. The Complete test does not depend on that. The dictionary is all 83,284 families.
 

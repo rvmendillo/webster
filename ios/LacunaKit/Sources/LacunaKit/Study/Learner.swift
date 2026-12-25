@@ -18,6 +18,8 @@ public struct Learner: Sendable {
     /// Right answers and all answers of each kind.
     public private(set) var scores: [Kind: Score] = [:]
     public private(set) var settings: Settings
+    /// The last Level test had no mistake, and there was none since.
+    public private(set) var hasPerfectTest = false
     /// Goes up with every change, to tell whether something that was worked out before still holds.
     public private(set) var edition = 0
 
@@ -40,14 +42,17 @@ public struct Learner: Sendable {
         model = LevelModel(bank: bank)
         level = model.level()
         var older: [Evidence] = [], evidence: [Evidence] = []
+        // as in the test itself: when it asked questions, its pages only said where to begin
+        let hadQuestions = saved.lastLevelTest.map { start in saved.answers.contains { $0.date > start && $0.place == .levelTest && $0.kind.showsLevel } } ?? false
         for answer in saved.answers {
             if let found = self.evidence(answer) {
-                if let start = saved.lastLevelTest, answer.date <= start { older.append(found) } else { evidence.append(found) }
+                if let start = saved.lastLevelTest, answer.date <= start || hadQuestions && answer.place == .levelTest && !answer.kind.showsLevel { older.append(found) } else { evidence.append(found) }
             }
             keep(answer)
         }
+        if saved.wasPerfect, let start = saved.lastLevelTest { hasPerfectTest = !saved.answers.contains { $0.date > start && Self.isMistake($0) } }
         if !older.isEmpty || !evidence.isEmpty {
-            model = LevelModel(bank: bank, older: older, evidence: evidence)
+            model = LevelModel(bank: bank, older: older, kept: hadQuestions ? LevelTest.startAnswers : LevelModel.keptAnswers, evidence: evidence)
             level = model.level()
         }
     }
@@ -109,9 +114,8 @@ public struct Learner: Sendable {
         return Estimate(total: bank.total, known: inside(level.known), low: inside(level.low), high: inside(level.high))
     }
 
-    /// The level from 0 to 100. An estimate never gives more than 99: 100 means that every family of the dictionary was proven by right
-    /// answers, none assumed and none taken on the user's word.
-    public func grade(_ now: Date) -> Int { provenFamilies == bank.total ? 100 : Level.grade(known(now).known, of: bank.total) }
+    /// The level from 0 to 100. 100 means every word: a Level test without a mistake and none since, or every family proven by right answers.
+    public func grade(_ now: Date) -> Int { hasPerfectTest || provenFamilies == bank.total ? 100 : Level.grade(known(now).known, of: bank.total) }
 
     /// Families proven by right answers, or mastered.
     public var provenFamilies: Int {
@@ -199,8 +203,9 @@ public struct Learner: Sendable {
     }
 
     /// Takes over what a Level test found out. Its answers were added one by one already; now they count for more than all before them.
-    mutating func measured(_ model: LevelModel) {
+    mutating func measured(_ model: LevelModel, isPerfect: Bool) {
         edition += 1
+        hasPerfectTest = isPerfect
         self.model = model
         level = model.level()
     }
@@ -233,7 +238,11 @@ public struct Learner: Sendable {
         return DayNote(day: calendar.startOfDay(for: now), known: known.known, low: known.low, high: known.high, mastered: mastered, learning: cards.count - mastered)
     }
 
+    /// "I don't know it", or a wrong answer about a word.
+    private static func isMistake(_ answer: Answer) -> Bool { !answer.isRight && answer.kind != .madeUp && answer.kind != .wordParts }
+
     private mutating func keep(_ answer: Answer) {
+        if Self.isMistake(answer) { hasPerfectTest = false }
         days[calendar.startOfDay(for: answer.date), default: 0] += 1
         pace.add(answer)
         if answer.kind != .claim, answer.kind != .madeUp {

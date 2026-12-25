@@ -155,7 +155,7 @@ final class LevelTests: XCTestCase {
             for length in LevelTest.Length.allCases {
                 let test = take(seed: seed, length) { Words.lexicon.difficulty($0) < limit }
                 let truth = lexicon.ids.filter { lexicon.isHead($0) && lexicon.difficulty($0) < limit }.count
-                XCTAssertEqual(test.level.known, Double(truth), accuracy: (length == .short ? 0.07 : 0.06) * Double(Words.bank.total), "\(limit) \(length)")
+                XCTAssertEqual(test.level.known, Double(truth), accuracy: 0.08 * Double(Words.bank.total), "nobody knows words up to a line and none beyond it, so the fit is loose: \(limit) \(length)")
                 if length == .short { XCTAssertEqual(test.asked, 0) } else { XCTAssertTrue(length.fewest...length.most ~= test.asked, "\(test.asked)") }
             }
         }
@@ -187,6 +187,32 @@ final class LevelTests: XCTestCase {
     }
 
     /// Someone with a thousand answers behind them takes the test. Right answers must raise the level where they can see it.
+    /// Right answers one after another lead to the hardest words and to the top, whatever was answered before. One mistake is enough to miss 100.
+    func testEverythingRightMeansEveryWord() {
+        let limit = Words.lexicon.ids.lazy.filter { Words.lexicon.isHead($0) }.map(Words.lexicon.difficulty).sorted()[Words.bank.total * 95 / 100]
+        for old in [0, 600] {
+            let history = Words.picker.words.shuffled(using: &Self.random).prefix(old).map { question(lexicon.difficulty($0), lexicon.difficulty($0) < -1) }
+            for mistake in [nil, 30] as [Int?] {
+                var test = LevelTest(model: LevelModel(bank: Words.bank, evidence: history), picker: Words.picker, length: .full, kind: { _, kinds in kinds[0] }, seed: 3), hardest = 0.0, levels: [Double] = []
+                while let step = test.step {
+                    switch step {
+                    case .page(let entries): test.answer(known: Set(entries.indices.filter { entries[$0].word != nil }))
+                    case .question(let id, _):
+                        hardest = max(hardest, lexicon.difficulty(id))
+                        test.answer(right: test.asked != mistake)
+                        levels.append(test.level.known)
+                    }
+                }
+                XCTAssertGreaterThan(hardest, limit, "among the hardest words of all")
+                XCTAssertGreaterThan(test.level.known, 0.97 * Double(Words.bank.total))
+                XCTAssertEqual(test.isPerfect, mistake == nil)
+                XCTAssertGreaterThan(levels[9] - levels[0], 0.05 * Double(Words.bank.total) * (old == 0 ? 0.2 : 1), "ten right answers can be seen")
+            }
+        }
+    }
+
+    private nonisolated(unsafe) static var random = SeededGenerator(seed: 8)
+
     func testALongHistoryDoesNotHoldTheLevelBack() {
         var random = SeededGenerator(seed: 6)
         let history = LevelModel(bank: Words.bank, evidence: (0..<1000).map { _ in

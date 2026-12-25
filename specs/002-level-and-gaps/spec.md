@@ -15,7 +15,7 @@ I answer real questions, one at a time. Each fits my answers so far, and I see m
 2. **Given** I tap a made-up word, **When** the test ends, **Then** my estimate is lower than if I had not, and the result says why.
 3. **Given** I want it more exact, **When** I choose the Deep test, or go on after a Quick one, **Then** I am asked more questions.
 5. **Given** I answer right, **When** the next question comes, **Then** it is about a harder word than after a wrong answer, on the whole.
-6. **Given** every family was proven by right answers, **Then** my level is 100. **Given** one is missing or only claimed, **Then** it is 99.
+6. **Given** every family was proven by right answers, **Then** my level is 100. **Given** I make no mistake in a Complete or Deep test, **Then** it is 100 too, until my first mistake.
 4. **Given** I took a test before, **When** I take another, **Then** it starts near the level found before, measures anew, and asks other words. Its result is my level.
 
 ### User Story 2 - Known words leave my list safely (Priority: P1)
@@ -54,7 +54,7 @@ A number of word families says little by itself. I want to see it next to exams 
 ## Requirements
 - **FR-001**: The Complete Level test MUST show two pages of twelve words, two of them made up, and then ask up to 70 questions, half of them about a word in a sentence. The Deep test MUST do the same with up to 150. The Quick test MUST show eight pages and ask nothing but which words are known.
 - **FR-002**: Each word MUST be as hard as the level is likely to be after the answers before. The level so far MUST be on the screen while questions are asked.
-- **FR-011**: The level MUST go from 0 to 100 and count every family of every set. Only proof of all of them by right answers MUST give 100.
+- **FR-011**: The level MUST go from 0 to 100 and count every family of every set. A Complete or Deep test without a mistake, or proof of every family by right answers, MUST give 100. Such a test MUST have asked words among the hardest of all.
 - **FR-012**: Every family MUST be possible to ask, and tests MUST prefer words that were never asked.
 - **FR-003**: Results MUST be shown with a 90% range.
 - **FR-004**: The level MUST also learn from the first answer to each word in any other test or session, before that word is taught.

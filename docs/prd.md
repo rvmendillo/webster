@@ -32,7 +32,7 @@ A *lacuna* is a gap, a missing part. The app finds the gaps in your vocabulary a
 - FR14 Every test is marked exactly by the app. After each answer the app shows what was right and why.
 - FR15 Results are kept: score by test type, by field and over time.
 - FR25 The Level test has three lengths. **Complete**, the default: two pages of words to find where to begin, then up to 70 real questions, one at a time, half about a word alone and half about a sentence; each answer decides how hard the next word is, and the level so far is on the screen; about 10 minutes. **Deep**: the same with up to 150 questions; about 25 minutes. **Quick**: eight pages of twelve words, on which the user only taps the words they know; about 2 minutes. All meet NFR3. A Quick test can go on with questions. Any family of the dictionary can come up, and those never asked come first.
-- FR26 The level goes from 0 to 100 and counts every family of every set, whatever sets are studied. An estimate gives 99 at most; 100 means that right answers proved every family.
+- FR26 The level goes from 0 to 100 and counts every family of every set, whatever sets are studied. 100 means every word: a Complete or Deep test without one mistake, which climbs to the hardest words there are, or proof of every family.
 - FR26 **How this compares**: the level next to the levels of the Common European Framework, to national exams and school systems of several countries, and to native speakers. Every number has a published source. The app says that this is about vocabulary only.
 
 ## Study
