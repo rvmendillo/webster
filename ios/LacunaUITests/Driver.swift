@@ -25,7 +25,8 @@ struct Driver {
     /// Prints what is on the screen, once for each failure. The log of a run is often all there is to read.
     func explain(_ what: String) {
         print("\nTREE \(what)")
-        for line in app.debugDescription.split(separator: "\n").prefix(160) { print("TREE \(line.prefix(220))") }
+        let named = app.debugDescription.split(separator: "\n").filter { $0.contains("label:") || $0.contains("identifier:") }
+        for line in named.prefix(200) { print("TREE \(line.prefix(220))") }
     }
 
     @discardableResult
@@ -40,9 +41,15 @@ struct Driver {
     /// down and then up, or the other way round with `above`.
     func tap(_ id: String, above: Bool = false, file: StaticString = #filePath, line: UInt = #line) {
         let found = element(id)
-        if found.waitForExistence(timeout: 10), isFree(found) { return found.tap() }
+        if found.waitForExistence(timeout: 10), isFree(found) {
+            print("\nTREE tap \(id) at \(found.frame)")
+            return found.tap()
+        }
         for step in 0..<60 {
-            if let spot = freeSpot(of: found) { return point(spot).tap() }
+            if let spot = freeSpot(of: found) {
+                print("\nTREE tap \(id) at \(spot) after \(step) steps")
+                return point(spot).tap()
+            }
             if found.exists, !found.frame.isEmpty { scroll(down: found.frame.midY > free.midY) } else { scroll(down: (step < 20) != above) }
         }
         see(id, 5, file: file, line: line).tap()
