@@ -68,3 +68,10 @@ Progress SHALL be saved to one `.lacuna` file and restored from it. A damaged or
 #### Scenario: A good file
 - **WHEN** the user says yes to replacing the progress
 - **THEN** the progress of the file SHALL be there, and every screen SHALL show its numbers without a new start
+
+### Requirement: Chosen words in an open session
+Words that the user chooses to study while a session is open SHALL come first, and the rest of the session SHALL follow. An answer SHALL count only for the word it was given to.
+
+#### Scenario: Study it now
+- **WHEN** a session is open and the user chooses "Study it now" on the page of a word
+- **THEN** that word SHALL be the next step, and every other step SHALL stay in the session

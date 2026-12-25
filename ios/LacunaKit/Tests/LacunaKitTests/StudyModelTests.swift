@@ -195,6 +195,36 @@ import XCTest
         session.next()
     }
 
+    /// "Study it now" on a word's page inside an open session: the chosen word first, then the rest, and nothing counts for the wrong word.
+    func testAWordChosenInsideASession() async throws {
+        let world = World(self), (app, outer) = try study(world, ["obdurate", "glacier"])
+        app.study([Words.id("house")])
+        XCTAssertEqual(app.session?.steps, [.check("house"), .check("obdurate"), .check("glacier")])
+        app.study([])
+        XCTAssertEqual(app.session?.steps.count, 3, "choosing nothing changes nothing")
+        let inner = SessionModel(app: app)
+        XCTAssertEqual(inner.question?.question.word, Words.id("house"))
+        // back to the screen underneath, which still asks the old word
+        let old = try XCTUnwrap(outer.question), word = old.question.word
+        XCTAssertEqual(word, Words.id("obdurate"))
+        old.answer(right: true)
+        XCTAssertEqual(app.learner.records[word]?.right, 1, "the answer is kept")
+        XCTAssertEqual(app.session?.current, .check("house"), "but the chosen word is still to come")
+        outer.next()
+        XCTAssertEqual(outer.question?.question.word, Words.id("house"))
+        // a lesson that was on the screen when the order changed is not taken for another one
+        outer.question?.giveUp()
+        outer.next()
+        XCTAssertEqual(outer.lesson?.word.text, "house")
+        app.study([Words.id("glacier")])
+        outer.next()
+        XCTAssertNil(app.learner.cards[Words.id("house")])
+        XCTAssertEqual(outer.question?.question.word, Words.id("glacier"))
+        outer.skipWord()
+        XCTAssertEqual(outer.lesson?.word.text, "house", "it comes back")
+        XCTAssertEqual(app.session?.steps.contains(.check("obdurate")), true, "and so does the rest")
+    }
+
     func testTheSameQuestionAfterARestart() async throws {
         let world = World(self), (_, session) = try study(world, ["obdurate", "glacier"])
         let first = session.question?.question

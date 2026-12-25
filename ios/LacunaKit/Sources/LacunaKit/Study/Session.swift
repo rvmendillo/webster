@@ -41,14 +41,20 @@ public struct Session: Codable, Equatable, Sendable {
 
     /// `isCertain`: new words that need no check, because the user said or showed that they do not know them.
     public init(plan: Plan, lexicon: Lexicon, isCertain: (WordID) -> Bool, started: Date, seed: UInt64) {
-        steps = plan.reviews.map { .review(lexicon.text($0)) }
-        for id in plan.new {
-            let word = lexicon.text(id)
-            steps += isCertain(id) ? [.lesson(word)] : [.check(word)]
-        }
-        steps += plan.checks.map { .assumedCheck(lexicon.text($0)) }
+        steps = Self.steps(plan, lexicon, isCertain)
         self.started = started
         self.seed = seed
+    }
+
+    private static func steps(_ plan: Plan, _ lexicon: Lexicon, _ isCertain: (WordID) -> Bool) -> [Step] {
+        plan.reviews.map { .review(lexicon.text($0)) } + plan.new.map { isCertain($0) ? .lesson(lexicon.text($0)) : .check(lexicon.text($0)) } + plan.checks.map { .assumedCheck(lexicon.text($0)) }
+    }
+
+    /// Words that the user chose while this session was open come first, and then the rest goes on. A word that waited in the rest moves.
+    public mutating func putFirst(_ plan: Plan, lexicon: Lexicon, isCertain: (WordID) -> Bool) {
+        let chosen = Self.steps(plan, lexicon, isCertain), words = Set(chosen.map(\.word))
+        steps = chosen + steps.filter { !words.contains($0.word) }
+        for word in words { mistakes[word] = nil } // asked for, so it does not wait for another day
     }
 
     public var current: Step? { steps.first }

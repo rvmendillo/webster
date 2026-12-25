@@ -21,6 +21,8 @@ public final class SessionModel {
     }
 
     public private(set) var screen: Screen
+    /// The step on the screen. The session can be somewhere else when words were chosen from a page on top of this one.
+    @ObservationIgnored private var shown: Session.Step?
     @ObservationIgnored private let app: AppModel
 
     /// Goes on with the open session of the app. A session with no steps left is ended here, so there must be only one of these for a session.
@@ -35,7 +37,7 @@ public final class SessionModel {
 
     /// Why this word is asked now.
     public var reason: String {
-        switch app.session?.current ?? .lesson("") {
+        switch shown ?? .lesson("") {
         case .review: "Due today"
         case .check: "New word: do you know it already?"
         case .lesson: "Lesson"
@@ -46,7 +48,7 @@ public final class SessionModel {
 
     /// Goes to the next step, after an answer was read or a lesson was studied.
     public func next() {
-        if case .lesson(let page) = screen {
+        if case .lesson(let page) = screen, app.session?.current == shown {
             app.teach(page.word.id)
             app.change { $0.readLesson() }
         }
@@ -55,7 +57,7 @@ public final class SessionModel {
 
     /// Leaves out the word on the screen for good.
     public func skipWord() {
-        guard let step = app.session?.current, let id = app.lexicon.number(of: step.word) else { return }
+        guard let step = shown, let id = app.lexicon.number(of: step.word) else { return }
         app.skip(id, true)
         show()
     }
@@ -83,7 +85,7 @@ public final class SessionModel {
                 app.change { $0.drop(step.word) }
                 continue
             }
-            screen = next
+            (screen, shown) = (next, step)
             return
         }
         finish()
@@ -92,11 +94,13 @@ public final class SessionModel {
     private func record(_ outcomes: [QuestionModel.Outcome], step: Session.Step) {
         guard let outcome = outcomes.first, case .question(let model) = screen else { return }
         app.add(Answer(word: step.word, kind: model.question.kind, isRight: outcome.isRight, wasHard: outcome.wasHard, seconds: outcome.seconds, date: app.now, place: step.place))
+        guard app.session?.current == step else { return } // the answer is kept, but it is not the turn of this word any more
         let isProven = app.learner.status(of: outcome.word).isDone
         app.change { $0.answer(right: outcome.isRight, isProven: isProven) }
     }
 
     private func finish() {
+        shown = nil
         guard let session = app.session else {
             // it was ended somewhere else, so there is nothing left to count, but the last question must not stay for ever
             if case .summary = screen { return }

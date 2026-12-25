@@ -30,7 +30,7 @@ After the Level test, *How this compares* sets your vocabulary beside the Europe
 
 ## Words
 
-Search finds a word in any form: *ran* finds *run*. The page of a word has its meanings, sentences, family, parts, sound and where it stands. *I know it*, *I don't know it*, *Study it now* and *Leave it out* change your list. With your own key, *Look up in Merriam-Webster* shows the official entry. Without one, the page opens their website.
+Search finds a word in any form: *ran* finds *run*. The page of a word has its meanings, sentences, family, parts, sound and where it stands. *I know it*, *I don't know it*, *Study it now* and *Leave it out* change your list. *Study it now* works during a session too: the word comes first, and then the session goes on. With your own key, *Look up in Merriam-Webster* shows the official entry. Without one, the page opens their website.
 
 ## Progress
 

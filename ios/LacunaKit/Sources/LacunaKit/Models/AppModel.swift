@@ -198,11 +198,14 @@ public final class AppModel {
         }
     }
 
-    /// Starts a session of these words, such as those missed in a test.
+    /// Starts a session of these words, such as those missed in a test. In an open session they come first, and then the rest goes on.
     public func study(_ words: [WordID]) {
         var seen = Set<WordID>()
         let targets = words.map(learner.studied).filter { seen.insert($0).inserted }
-        begin(Plan(reviews: targets.filter { learner.cards[$0] != nil }, new: targets.filter { learner.cards[$0] == nil }, checks: [], waiting: 0, seconds: 0), seed: services.seed())
+        let plan = Plan(reviews: targets.filter { learner.cards[$0] != nil }, new: targets.filter { learner.cards[$0] == nil }, checks: [], waiting: 0, seconds: 0)
+        guard session?.isOver == false else { return begin(plan, seed: services.seed()) }
+        let isCertain = learner.isCertainGap
+        change { $0.putFirst(plan, lexicon: lexicon, isCertain: isCertain) }
     }
 
     private func begin(_ plan: Plan, seed: UInt64) {

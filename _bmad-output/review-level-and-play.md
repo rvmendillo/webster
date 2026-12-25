@@ -15,9 +15,9 @@
 | F9 | edge-case | A drag that the system interrupted left the card of Quick Sort where it was. | low | patched |
 | F10 | intent | Someone with every question right but untapped words on the pages gets 99 and was not told why. | medium | patched |
 | F11 | blind | Today worked out the list of gaps twice after every answer. | low | patched |
-| F12 | blind | "Study it now" and "Study these words" replace a session that is still open. Known as R6 of the review before. | medium | **decision needed**: the owner has not chosen yet. Recommended: the chosen words first, then the rest of the session |
+| F12 | blind | "Study it now" and "Study these words" replace a session that is still open. Known as R6 of the review before. | medium | decided by the owner and patched: the chosen words first, then the rest of the session; tests `testChosenWordsComeFirst`, `testAWordChosenInsideASession` |
 | F13 | edge-case | The number at the end of a test and the one on Today can differ by one, because Today also counts single words that were missed or learned. | low | rejected: both are right, and hiding it would need another number |
 | F14 | edge-case | On the two days a year when clocks change, the time of the reminder is shown an hour off in Settings. The reminder itself comes on time. | low | rejected |
 | F15 | intent | Level 100 after a perfect test rests on 40 to 150 questions out of 83,284 families. | false | the owner asked for it; the result says "as far as a test can tell" |
 
-**Verdict:** eleven findings patched, two of them proved by tests that failed before. One is left for the owner (F12). The screens still have to compile and pass their UI tests on the Mac.
+**Verdict:** twelve findings patched, two of them proved by tests that failed before. The screens still have to compile and pass their UI tests on the Mac.

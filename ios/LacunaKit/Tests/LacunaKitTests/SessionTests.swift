@@ -188,4 +188,14 @@ final class SessionTests: XCTestCase {
         XCTAssertTrue(makeLearner().isForecastEarly)
         XCTAssertFalse(makeLearner(days).isForecastEarly)
     }
+
+    /// Chosen words come first, once, and the rest of the session stays.
+    func testChosenWordsComeFirst() {
+        func plan(_ reviews: [String], _ new: [String]) -> Plan { Plan(reviews: reviews.map { Words.id($0) }, new: new.map { Words.id($0) }, checks: [], waiting: 0, seconds: 0) }
+        var one = Session(plan: plan(["glacier"], ["obdurate", "stone"]), lexicon: Words.lexicon, isCertain: { _ in false }, started: day(0), seed: 1)
+        one.answer(right: true, isProven: false)
+        one.putFirst(plan([], ["house", "stone"]), lexicon: Words.lexicon, isCertain: { $0 == Words.id("house") })
+        XCTAssertEqual(one.steps, [.lesson("house"), .check("stone"), .check("obdurate")])
+        XCTAssertEqual([one.done, one.right], [1, 1], "what was done still counts")
+    }
 }

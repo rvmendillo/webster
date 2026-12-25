@@ -160,7 +160,10 @@ import XCTest
         app.skip(Words.id("obdurate"), true)
         XCTAssertEqual(app.session?.steps, [.review("glacier")])
         app.study([])
-        XCTAssertNil(app.session)
+        XCTAssertEqual(app.session?.steps, [.review("glacier")], "an open session stays")
+        app.endSession()
+        app.study([])
+        XCTAssertNil(app.session, "nothing to study")
         app.change { $0.beSilent() }
         XCTAssertNil(app.session)
     }
