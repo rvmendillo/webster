@@ -83,12 +83,12 @@ jobs:
           test -n "$udid" && test "$udid" != null
           # a simulator that has just started is busy with itself, and queries time out
           xcrun simctl bootstatus "$udid" -b && sleep 60
-          # an app that is busy for four minutes on end hangs: show what it is doing, at most three times
+          # an app that is busy for 100 seconds on end may hang: show what it is doing, at most three times
           (busy=0; shown=0
-          while sleep 60; do
+          while sleep 20; do
             pid=$(ps -Ao pid,%cpu,command | awk '/Lacuna\.app\/Lacuna/ && !/awk/ && $2 > 70 {print $1; exit}')
             if [ -n "$pid" ]; then busy=$((busy + 1)); else busy=0; fi
-            if [ "$busy" -ge 4 ] && [ "$shown" -lt 3 ]; then
+            if [ "$busy" -ge 5 ] && [ "$shown" -lt 3 ]; then
               busy=0; shown=$((shown + 1))
               sample "$pid" 2 -mayDie 2>/dev/null | sed -n '/Call graph/,/Total number/p' | head -90 | cut -c1-240 | sed 's/^/BUSY /' || true
             fi

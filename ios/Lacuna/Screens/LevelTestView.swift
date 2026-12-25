@@ -82,7 +82,7 @@ struct LevelTestContent: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Tap the words you know").font(.serif(.title2)).foregroundStyle(Color.brand(.ink)).accessibilityAddTraits(.isHeader)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: textSize.isAccessibilitySize ? 260 : 148), spacing: 10)], spacing: 10) {
+                Columns(least: textSize.isAccessibilitySize ? 260 : 148, space: 10) {
                     ForEach(words.indices, id: \.self) { place in
                         let isTapped = model.tapped.contains(place)
                         Button { model.tap(place) } label: {
