@@ -26,3 +26,4 @@ data/cache/
 
 # Made by XcodeGen from ios/project.yml
 ios/Lacuna/Info.plist
+*.profraw
