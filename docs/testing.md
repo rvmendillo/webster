@@ -56,7 +56,7 @@ For 5,000 words drawn at random per kind, or all there are, a test checks: one r
 
 ## Read by eye
 
-One reader, the author of the build, on 23 December 2026. A fault is a question or an entry that I would not want to be asked.
+One reader, the author of the build, on 23 to 25 December 2026. A fault is a question or an entry that I would not want to be asked.
 
 | What | Read | Faults | What was done |
 |---|---|---|---|
@@ -66,6 +66,11 @@ One reader, the author of the build, on 23 December 2026. A fault is a question 
 | New members of families | 75 | 3 (4%) | the causes were fixed |
 | Main meanings of the words that learners meet first | about 1,700 | about 60 (4%) | the right meaning was chosen in `data/meanings.tsv` |
 | First 200 study words of a middling learner | 200 | 0 because of a name or an inflected form | |
+| Ten kinds of question, eight of each, on 25 December | 80 | 4 (5%) | none: *cabernet* hides so many words that two options cannot be read, *ka* has *ha* as its opposite, *nalla* is a person's name in its sentence, the *blaze* of the sun is a glare and not a flame |
+| Passages, on 25 December | 32 | 1 (3%) | none: a scanned book with two misspelled words |
+| Members of 25 families, on 25 December | 103 | 2 (2%) | none: *scrunch* and *scrunchy* count as family of *crunch* |
+
+Another 336 questions of twelve kinds were read on 24 December to find faults, which were then fixed. The faults were not counted, so there is no rate for them.
 
 ## Not tested
 

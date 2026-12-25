@@ -358,6 +358,8 @@ class Choices(unittest.TestCase):
     def test_offensive_words(self):
         self.assertTrue(flags.offensive("x", [sense("a rude word", tags=["vulgar"])], []))
         self.assertTrue(flags.offensive("cuffy", [sense("A name for a negro")], []), "a definition of another age")
+        self.assertTrue(flags.offensive("poop", [sense("Obscene terms for feces")], []), "a definition that says so itself")
+        self.assertFalse(flags.offensive("tool", [sense("an implement"), sense("Obscene terms for penis")], []), "only the meaning a test would use counts")
         self.assertFalse(flags.offensive("table", [sense("a piece of furniture")], [{"p": "noun", "s": [{"g": "", "t": []}]}]))
         self.assertFalse(flags.decent("The savage wind blew.", set(), "wind"))
         self.assertTrue(flags.decent("The savage wind blew.", set(), "savage"))
