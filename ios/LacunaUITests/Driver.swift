@@ -55,8 +55,14 @@ struct Driver {
         see(id, 5, file: file, line: line).tap()
     }
 
-    /// The part of the screen between the bars.
+    /// The part of the screen between the bars, or the part of the Settings sheet below its title. On a large screen the sheet stands free,
+    /// rows below its edge exist already, and a tap beside it closes it.
     private var free: CGRect {
+        let sheet = app.navigationBars["Settings"]
+        if sheet.exists {
+            let list = app.collectionViews.firstMatch.frame, top = sheet.frame.maxY
+            return CGRect(x: list.minX, y: top, width: list.width, height: max(1, list.maxY - top))
+        }
         var (top, bottom) = (app.frame.minY, app.frame.maxY)
         let title = app.navigationBars.firstMatch, tabs = app.tabBars.firstMatch
         if title.exists { top = max(top, title.frame.maxY) }
