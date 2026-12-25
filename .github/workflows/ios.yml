@@ -104,9 +104,11 @@ jobs:
               | tee "$RUNNER_TEMP/ui-$name.log" | grep --line-buffered -E "error:|encountered an error|AUDIT|TREE|FIRST SCREEN|Test Case.*(failed|passed)" \
               || { tail -40 "$RUNNER_TEMP/ui-$name.log"; return 1; }
           }
-          # what the app must do comes first, so that a fault there is known an hour earlier; both parts have to pass
-          ui flows -only-testing:LacunaUITests/FlowTests
-          ui looks -skip-testing:LacunaUITests/FlowTests
+          # what the app must do comes first, so that a fault there is known an hour earlier; both parts run, and both have to pass
+          failed=0
+          ui flows -only-testing:LacunaUITests/FlowTests || failed=1
+          ui looks -skip-testing:LacunaUITests/FlowTests || failed=1
+          exit $failed
       - name: Crashes
         if: always()
         run: python3 scripts/crash-summary.py
