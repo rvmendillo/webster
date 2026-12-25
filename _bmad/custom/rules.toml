@@ -1,0 +1,18 @@
+# Cross-skill rule: every BMAD skill reads the specs of all three spec tools, so stories, builds and reviews
+# consider the Spec Kit constitution and features and the OpenSpec living specs and open changes.
+[[rules]]
+id = "all-specs"
+match = "bmad-*"
+
+[rules.workflow]
+persistent_facts = [
+  "All specs across the tools are binding: the Spec Kit constitution, every Spec Kit feature (spec, plan, tasks), the OpenSpec living specs and any open OpenSpec change. Check the work against all of them, and update them when it changes behaviour.",
+  "The owner approved running every lens and every build step in the main session: where a step says to launch a subagent, do that work inline, one lens at a time, writing each lens's findings down before starting the next.",
+  "file:{project-root}/.specify/memory/constitution.md",
+  "file:{project-root}/specs/*/spec.md",
+  "file:{project-root}/specs/*/plan.md",
+  "file:{project-root}/openspec/specs/*/spec.md",
+  "file:{project-root}/openspec/changes/*/proposal.md",
+  "file:{project-root}/openspec/changes/*/specs/*/spec.md",
+  "file:{project-root}/docs/process.md",
+]

@@ -1,0 +1,96 @@
+# XcodeGen project for the app. ios/bootstrap.sh unpacks the word database and makes Lacuna.xcodeproj from this file.
+name: Lacuna
+options:
+  bundleIdPrefix: app.lacuna
+  deploymentTarget:
+    iOS: "26.0"
+configs:
+  Debug: debug
+  Release: release
+  # The release build, with what UI tests need: a clock that can be set, prepared progress and a made-up Merriam-Webster (Lacuna/Platform/Rehearsal.swift).
+  UITests: release
+packages:
+  LacunaKit:
+    path: LacunaKit
+targets:
+  Lacuna:
+    type: application
+    platform: iOS
+    sources:
+      - path: Lacuna
+        excludes: ["Resources/lexicon.sqlite.part"]
+    dependencies:
+      - package: LacunaKit
+    info:
+      path: Lacuna/Info.plist
+      properties:
+        CFBundleDisplayName: Lacuna
+        CFBundleShortVersionString: "1.0.0"
+        CFBundleVersion: "1"
+        UILaunchScreen:
+          UIColorName: LaunchPaper
+          UIImageName: LaunchMark
+        UIApplicationSupportsIndirectInputEvents: true
+        ITSAppUsesNonExemptEncryption: false
+        LSApplicationCategoryType: public.app-category.education
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        # Backups are files of our own type: a copy of the progress file.
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: app.lacuna.backup
+            UTTypeDescription: Lacuna backup
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [lacuna]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.lacuna.Lacuna
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "6.0"
+        SWIFT_STRICT_CONCURRENCY: complete
+        SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""
+      configs:
+        UITests:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: UITESTS
+          ENABLE_TESTABILITY: YES
+  LacunaUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [LacunaUITests]
+    dependencies:
+      - target: Lacuna
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.lacuna.LacunaUITests
+        TEST_TARGET_NAME: Lacuna
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "6.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""
+schemes:
+  Lacuna:
+    build:
+      targets:
+        Lacuna: all
+        LacunaUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: UITests
+      targets: [LacunaUITests]
+    archive:
+      config: Release

@@ -1,0 +1,15 @@
+schema: spec-driven
+skillsScope: project
+
+context: |
+  Lacuna: a native iPhone and iPad app (SwiftUI, Swift 6, no dependencies) that finds which dictionary words a person does not know and teaches only those.
+  Every change must meet .specify/memory/constitution.md: Merriam-Webster's API terms; 100% line coverage of ios/LacunaKit; honest numbers with ranges;
+  offline, both orientations, accessible; OWASP mapping in docs/security.md; every data source credited.
+  BMAD stories (docs/, _bmad-output/) are the product level; a change here links its story.
+rules:
+  proposal:
+    - Name the BMAD story or the user request it comes from
+    - Say which constitution principles it touches
+  tasks:
+    - Include the tests and the docs (user guide, CHANGELOG, decisions)
+    - End with the gates in the constitution

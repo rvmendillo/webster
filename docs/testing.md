@@ -1,0 +1,73 @@
+# Testing
+
+## What runs, and where
+
+| What | Command | Where |
+|---|---|---|
+| Process: stories, specs and changes name each other; no Merriam-Webster text; no secret | `node --test tests/*.test.mjs` | here, CI |
+| Specs | `npx @fission-ai/openspec@2.4.1 validate --all --strict` | here, CI |
+| Images fit the shapes and colours | `node scripts/brand-assets.mjs --check` | here |
+| The finished word database: 40 rules on integrity, sets, sentences, options, licences | `python3 data/verify.py` | here, CI |
+| The code that builds it: 75 tests on small made-up inputs | `uv run data/test_lexicon.py` | here, CI |
+| `LacunaKit`: every line and every written function | `swift test … && python3 scripts/coverage-gate.py` | Linux, CI |
+| The app: compile, unsigned IPA, UI tests on iPhone and iPad | `.github/workflows/ios.yml` | macOS, CI |
+
+The UI tests are three groups, each on an iPhone and an iPad simulator: `FlowTests` (what a user does), `LookTests` (pictures of every screen in both orientations, light, dark, largest text) and `AuditTests` (Apple's accessibility audit).
+
+The compiler makes a function of every fallback after `??`. Those that cannot occur are counted and printed by the coverage gate, but do not fail it.
+
+### What the accessibility audit leaves out
+
+`AuditTests` fails for everything that Apple's audit finds, except:
+
+| Left out | Why |
+|---|---|
+| The system's navigation bar, tab bar, search field and keyboard | Apple draws them. The button at the lower edge ("Next", "Got it") is audited itself, but not what it covers. |
+| What those bars cover at that moment, and beyond their edge: 60 points above the tab bar and the keyboard, 40 below the title, 16 above a button at the bottom | The system dims and blurs the text there. The same text is audited where it is free. |
+| Clipped text on iPad, but for the largest text size | For this the audit changes the text size of the running app. The floating tab bar of iPadOS then lays itself out without end (seen in samples of 25 December 2026), and rows that were not drawn again count as clipped. On iPhone, and on iPad at the largest size, the audit runs and passes. |
+| Findings that name no element | There is nothing to look at. |
+
+## Accuracy of the Level test
+
+1,000 simulated learners took each test: honest ones, careless ones who tap words they do not know, and learners whose knowledge does not follow the model.
+
+| | Goal | Quick | Complete | Deep |
+|---|---|---|---|---|
+| Words and questions, on average | | 96 | 86 | 159 |
+| Median error, share of the dictionary | 3% or less | 1.9% | 2.0% | 1.6% |
+| Median error of over-claimers | | 2.6% | 2.7% | 1.8% |
+| Half of the 90% range | | 6.2% | 6.4% | 5.2% |
+| The 90% range holds the truth | 85% or more | 92% | 91% | 93% |
+| Assumed-known words that are not known | 5% or less | 1.7% | 1.9% | 1.8% |
+
+The Quick test is as exact as the Complete one here because the simulated learners judge their own knowledge well. The Complete test does not depend on that. The dictionary is all 83,284 families.
+
+Simulated learners are not people. They show that the arithmetic works, not that every real learner is measured this well. Someone who claims every word, made-up ones included, gets no level from it.
+
+## Schedule
+
+FSRS-6 gives the same numbers as `py-fsrs` 6.3.4 to 1e-9 on 500 generated histories (`scripts/fsrs-histories.py`).
+
+## Questions
+
+For 5,000 words drawn at random per kind, or all there are, a test checks: one right answer, distinct options, no synonym among the wrong ones, no answer given away. About 1% of the families to study can only be asked by writing them.
+
+## Read by eye
+
+One reader, the author of the build, on 23 December 2026. A fault is a question or an entry that I would not want to be asked.
+
+| What | Read | Faults | What was done |
+|---|---|---|---|
+| Words, six kinds of question | 84 | 2 (2%) | none |
+| Fill the gap, Which meaning, Right use | about 60 | 3 (5%) | none |
+| Synonym and Odd one out, made again on 24 December after three causes were fixed | 56 | 3 (5%) | none: *malleable* asks for *tensile*, *hoecake* also fits *griddlecake*, *bad* counts as a synonym of *high-risk* |
+| New members of families | 75 | 3 (4%) | the causes were fixed |
+| Main meanings of the words that learners meet first | about 1,700 | about 60 (4%) | the right meaning was chosen in `data/meanings.tsv` |
+| First 200 study words of a middling learner | 200 | 0 because of a name or an inflected form | |
+
+## Not tested
+
+- Installing on a real iPhone.
+- How the spoken words sound.
+- Whether a reminder arrives.
+- A live Merriam-Webster lookup. Their terms allow no automated queries, so tests use made-up replies in their documented format.

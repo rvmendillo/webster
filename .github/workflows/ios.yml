@@ -1,0 +1,133 @@
+# The iOS app on macOS: compile, an unsigned IPA, and UI tests on iPhone and iPad.
+# No signing secrets: the owner signs the IPA when installing it (docs/install.md).
+name: iOS
+
+on:
+  push:
+    branches: [main] # the pull request covers every other branch
+    paths: ['ios/**', 'data/lexicon.sqlite.xz', '.github/workflows/ios.yml']
+  pull_request:
+    branches: [main]
+    paths: ['ios/**', 'data/lexicon.sqlite.xz', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # Standard Intel runner, as in basic_bodice; the newest Xcode 26 on it is chosen below.
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    steps:
+      # Actions are pinned to commit SHAs (OWASP A08): a moved tag cannot change what runs.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Newest Xcode 26
+        run: |
+          x=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          echo "DEVELOPER_DIR=$x/Contents/Developer" >> "$GITHUB_ENV"
+      - run: xcodebuild -version && swift --version
+      - name: Unpack the words and make the project
+        run: |
+          curl -sSfL --retry 4 -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.45.4/xcodegen.zip
+          echo "090ec29491aad50aec10631bf6e62253fed733c50f3aab0f5ffc86bc170bdbef  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          PATH="$RUNNER_TEMP/xcodegen/bin:$PATH" ios/bootstrap.sh
+      - name: Archive (unsigned)
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -project Lacuna.xcodeproj -scheme Lacuna -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Lacuna.xcarchive" CODE_SIGNING_ALLOWED=NO archive > "$RUNNER_TEMP/archive.log" 2>&1 \
+            || { grep -E "error:|warning:" "$RUNNER_TEMP/archive.log" | sort -u | head -80; tail -5 "$RUNNER_TEMP/archive.log"; exit 1; }
+      - name: Package the IPA
+        run: |
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$RUNNER_TEMP/Lacuna.xcarchive/Products/Applications/Lacuna.app" "$RUNNER_TEMP/ipa/Payload/"
+          cd "$RUNNER_TEMP/ipa" && zip -qry Lacuna.ipa Payload && ls -la Lacuna.ipa
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Lacuna-unsigned-ipa
+          path: ${{ runner.temp }}/ipa/Lacuna.ipa
+          if-no-files-found: error
+
+  ui:
+    needs: build
+    # Apple silicon: simulators on Intel are so slow that every query times out. Only two jobs, because few of these machines are free.
+    runs-on: macos-26
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPhone, iPad]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Newest Xcode 26
+        run: |
+          x=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          echo "DEVELOPER_DIR=$x/Contents/Developer" >> "$GITHUB_ENV"
+      - name: Unpack the words and make the project
+        run: |
+          curl -sSfL --retry 4 -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.45.4/xcodegen.zip
+          echo "090ec29491aad50aec10631bf6e62253fed733c50f3aab0f5ffc86bc170bdbef  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          PATH="$RUNNER_TEMP/xcodegen/bin:$PATH" ios/bootstrap.sh
+      - name: UI tests on a simulator
+        working-directory: ios
+        run: |
+          udid=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS-26")) | .value[] | select(.name | test("^${{ matrix.device }}"))][0].udid')
+          test -n "$udid" && test "$udid" != null
+          # a simulator that has just started is busy with itself, and queries time out
+          xcrun simctl bootstatus "$udid" -b && sleep 60
+          # an app that is busy for 100 seconds on end may hang: show what it is doing, at most three times
+          (busy=0; shown=0
+          while sleep 20; do
+            pid=$(ps -Ao pid,%cpu,command | awk '/Lacuna\.app\/Lacuna/ && !/awk/ && $2 > 70 {print $1; exit}')
+            if [ -n "$pid" ]; then busy=$((busy + 1)); else busy=0; fi
+            if [ "$busy" -ge 5 ] && [ "$shown" -lt 3 ]; then
+              busy=0; shown=$((shown + 1))
+              sample "$pid" 2 -mayDie 2>/dev/null | sed -n '/Call graph/,/Total number/p' | head -90 | cut -c1-240 | sed 's/^/BUSY /' || true
+            fi
+          done) &
+          watcher=$!
+          trap 'kill $watcher 2>/dev/null || true' EXIT
+          set -o pipefail
+          ui() { # a name, then which tests
+            local name=$1; shift
+            xcodebuild -project Lacuna.xcodeproj -scheme Lacuna -destination "id=$udid" \
+              -test-timeouts-enabled YES -default-test-execution-time-allowance 2400 -maximum-test-execution-time-allowance 2400 \
+              -resultBundlePath "$RUNNER_TEMP/ui-$name.xcresult" CODE_SIGNING_ALLOWED=NO "$@" test 2>&1 \
+              | tee "$RUNNER_TEMP/ui-$name.log" | grep --line-buffered -E "error:|encountered an error|AUDIT|TREE|FIRST SCREEN|Test Case.*(failed|passed)" \
+              || { tail -40 "$RUNNER_TEMP/ui-$name.log"; return 1; }
+          }
+          # what the app must do comes first, so that a fault there is known an hour earlier; both parts have to pass
+          ui flows -only-testing:LacunaUITests/FlowTests
+          ui looks -skip-testing:LacunaUITests/FlowTests
+      - name: Crashes
+        if: always()
+        run: python3 scripts/crash-summary.py
+      - name: What the app does when nobody touches it
+        if: always()
+        run: |
+          app=$(find ~/Library/Developer/Xcode/DerivedData -path '*UITests-iphonesimulator/Lacuna.app' -maxdepth 6 | head -1)
+          xcrun simctl launch booted app.lacuna.Lacuna -learner || { xcrun simctl install booted "$app" && xcrun simctl launch booted app.lacuna.Lacuna -learner; }
+          sleep 20; xcrun simctl terminate booted app.lacuna.Lacuna || true
+          for i in 1 2 3; do (xcrun simctl launch --console-pty booted app.lacuna.Lacuna > "$RUNNER_TEMP/open$i.log" 2>&1 &) ; sleep 15; grep OPENED "$RUNNER_TEMP/open$i.log" || true; xcrun simctl terminate booted app.lacuna.Lacuna || true; done
+          xcrun simctl launch booted app.lacuna.Lacuna
+          for i in 1 2 3; do sleep 5; ps -Ao pid,%cpu,rss,comm | grep "Lacuna.app/Lacuna" | grep -v grep; done
+          sample "$(pgrep -f 'Lacuna.app/Lacuna' | head -1)" 3 -mayDie 2>/dev/null | sed -n '/Call graph/,/Total number/p' | head -60 || true
+      - name: Take the screenshots out
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/shots"
+          for part in flows looks; do xcrun xcresulttool export attachments --path "$RUNNER_TEMP/ui-$part.xcresult" --output-path "$RUNNER_TEMP/shots/$part" || true; done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: screenshots-${{ matrix.device }}
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: warn

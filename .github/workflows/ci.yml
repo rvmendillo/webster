@@ -1,0 +1,65 @@
+# Process, word database and logic, on Linux. The iOS app is built and tested in ios.yml.
+name: CI
+
+on:
+  push:
+    branches: [main, 'claude/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+env:
+  OPENSPEC_TELEMETRY: '0'
+
+jobs:
+  process:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Actions are pinned to commit SHAs (OWASP A08): a moved tag cannot change what runs.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - run: node --test tests/*.test.mjs
+      - run: npx --yes @fission-ai/openspec@2.4.1 validate --all --strict
+
+  words:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: The finished word database
+        run: python3 data/verify.py
+      - name: The code that builds it
+        run: pipx run data/test_lexicon.py
+
+  logic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: swift --version && sudo apt-get install -y --no-install-recommends libsqlite3-dev
+      - name: Unpack the word database
+        run: ios/bootstrap.sh --no-project
+      - run: swift test --package-path ios/LacunaKit --enable-code-coverage --skip LevelSimulationTests # the next job runs these
+      - name: Every line and function is covered
+        run: python3 scripts/coverage-gate.py
+
+  simulation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: swift --version && sudo apt-get install -y --no-install-recommends libsqlite3-dev
+      - name: Unpack the word database
+        run: ios/bootstrap.sh --no-project
+      # optimized, because three thousand simulated learners take too long in a debug build
+      - run: swift test --package-path ios/LacunaKit -c release -Xswiftc -enable-testing --filter LevelSimulationTests
