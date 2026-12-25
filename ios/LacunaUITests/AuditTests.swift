@@ -13,10 +13,10 @@ final class AuditTests: XCTestCase {
             d.tab(tab)
             d.see(sign, 40)
             try audit(d, "\(name) \(tab)")
-            d.app.swipeUp()
+            d.scroll(down: true)
             try audit(d, "\(name) \(tab), lower")
         }
-        d.tap("test-level")
+        d.tap("test-level", above: true)
         d.tap("start")
         d.see("word-0", 40)
         try audit(d, "\(name) level page")
@@ -42,28 +42,49 @@ final class AuditTests: XCTestCase {
         let screen = d.app.frame
         var top = screen.minY, bottom = screen.maxY
         for bar in [d.app.navigationBars.firstMatch, d.app.tabBars.firstMatch, d.app.keyboards.firstMatch, d.element("next")] where bar.exists {
-            // glass blurs a little beyond its edge; the keyboard has its suggestions above it
-            let edge: CGFloat = bar.elementType == .keyboard ? 60 : 16
+            // the system dims and blurs the page beyond the edge of its bars: 60 points above the tab bar, as its overlay shows, and less below
+            // the title; the keyboard has its suggestions above it
+            let edge: CGFloat = switch bar.elementType {
+            case .keyboard, .tabBar: 60
+            case .navigationBar: 40
+            default: 16
+            }
             if bar.frame.midY > screen.midY { bottom = min(bottom, bar.frame.minY - edge) } else { top = max(top, bar.frame.maxY + edge) }
         }
         let free = top...max(top, bottom)
-        // one kind at a time, because a slow simulator does not finish them all before the audit gives up; a kind gets three tries
+        let began = Date()
+        // one kind at a time, because a slow simulator does not finish them all before the audit gives up
         for kind in [XCUIAccessibilityAuditType.contrast, .elementDetection, .hitRegion, .sufficientElementDescription, .textClipped, .trait] {
-            for attempt in 1...3 {
-                do {
-                    try d.app.performAccessibilityAudit(for: kind) { issue in
-                        guard let element = issue.element else { return true }
-                        if [.navigationBar, .tabBar, .searchField, .keyboard, .key].contains(element.elementType) { return true }
-                        if element.identifier != "next", element.frame.minY < free.lowerBound || element.frame.maxY > free.upperBound { return true }
-                        let label = element.label.replacingOccurrences(of: "\n", with: " ").prefix(60)
-                        print("\nAUDIT \(place): \(issue.compactDescription) | \(element.elementType.rawValue) \(element.identifier) \(label) | \(element.frame) in \(free)")
-                        return false
-                    }
-                    break
-                } catch let error as NSError where [-56, 1000].contains(error.code) && attempt < 3 {
-                    continue // "Audit failed to complete in time", or "Timed out while running accessibility audit"
-                }
+            var found = try problems(d, kind, in: free)
+            // a real problem is there each time; one that comes from a screen that was still being drawn is not
+            if !found.isEmpty { found.formIntersection(try problems(d, kind, in: free)) }
+            for problem in found.sorted() {
+                print("\nAUDIT \(place): \(problem) in \(free)")
+                XCTFail("\(place): \(problem)")
             }
         }
+        print("\nAUDIT TIME \(place): \(Int(Date().timeIntervalSince(began))) s")
+    }
+
+    /// What the audit finds, each in one line. It gets three tries.
+    @MainActor
+    private func problems(_ d: Driver, _ kind: XCUIAccessibilityAuditType, in free: ClosedRange<CGFloat>) throws -> Set<String> {
+        for attempt in 1...3 {
+            var found = Set<String>()
+            do {
+                try d.app.performAccessibilityAudit(for: kind) { issue in
+                    guard let element = issue.element else { return true }
+                    if [.navigationBar, .tabBar, .searchField, .keyboard, .key].contains(element.elementType) { return true }
+                    if element.identifier != "next", element.frame.minY < free.lowerBound || element.frame.maxY > free.upperBound { return true }
+                    let label = element.label.replacingOccurrences(of: "\n", with: " ").prefix(60)
+                    found.insert("\(issue.compactDescription) | \(element.elementType.rawValue) \(element.identifier) \(label) | \(element.frame)")
+                    return true // counted here, because one look is not enough to call it a problem
+                }
+                return found
+            } catch let error as NSError where [-56, 1000].contains(error.code) && attempt < 3 {
+                print("\nAUDIT AGAIN after \(error.code)") // "Audit failed to complete in time", or "Timed out while running accessibility audit"
+            }
+        }
+        return []
     }
 }

@@ -8,9 +8,9 @@ final class LookTests: XCTestCase {
     private func look(_ name: String, _ arguments: [String] = [], dark: Bool = false) {
         let d = Driver(self)
         d.app.launchArguments = ["-fresh", "-learner", "-key"] + (dark ? ["-dark"] : []) + arguments
-        d.app.launch()
         for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
             XCUIDevice.shared.orientation = orientation
+            d.app.launch() // each time from the start, because a tab stays where it was scrolled to
             let way = "\(name)-\(orientation == .portrait ? "portrait" : "landscape")"
             for tab in ["Today", "Tests", "Words", "Progress"] {
                 d.tab(tab)
@@ -26,7 +26,7 @@ final class LookTests: XCTestCase {
             d.shot("\(way)-level-page")
             d.tap("close")
             d.app.buttons["Leave"].firstMatch.tap()
-            for test in ["meaning", "fillTheGap", "recall", "passage"] {
+            for test in ["meaning", "recall", "fillTheGap", "passage"] {
                 d.tap("test-\(test)")
                 d.tap("start")
                 guard d.element("dont-know").waitForExistence(timeout: 20) else { XCTFail(test); continue }

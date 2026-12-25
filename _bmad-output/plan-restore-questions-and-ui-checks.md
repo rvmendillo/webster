@@ -19,8 +19,8 @@ deferred:
   - summary: >-
       On an iPad in landscape the UI tests do not find the Today tab.
     evidence: |-
-      LookTests failed at the first tab after turning, in run 51537341063. The cause is not known.
-      The next failing run prints the screen to the log ("TREE").
+      LookTests failed at the first tab after turning, in run 51537341063. In run 51577540932 the tabs were found, as rows of the sidebar.
+      What failed there was the test itself: a tab stays where it was scrolled to, and swipes jump over things on a low screen.
     location: >-
       ios/LacunaUITests/LookTests.swift
     severity: medium (unverified)

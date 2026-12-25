@@ -23,7 +23,7 @@ struct Driver {
     var isAsking: Bool { element("dont-know").exists || firstOption.exists }
 
     /// Prints what is on the screen, once for each failure. The log of a run is often all there is to read.
-    private func explain(_ what: String) {
+    func explain(_ what: String) {
         print("\nTREE \(what)")
         for line in app.debugDescription.split(separator: "\n").prefix(160) { print("TREE \(line.prefix(220))") }
     }
@@ -36,20 +36,52 @@ struct Driver {
         return found
     }
 
-    /// Taps an element, and scrolls to it first. A lazy grid does not have an element before it is near the screen.
-    func tap(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
+    /// Taps an element, and scrolls to it first. A lazy grid does not have an element before it is near the screen, so the search goes
+    /// down and then up, or the other way round with `above`.
+    func tap(_ id: String, above: Bool = false, file: StaticString = #filePath, line: UInt = #line) {
         let found = element(id)
         if found.waitForExistence(timeout: 10), isFree(found) { return found.tap() }
-        for _ in 0..<12 where !isFree(found) { app.swipeUp() }
-        for _ in 0..<14 where !isFree(found) { app.swipeDown() }
+        for step in 0..<60 {
+            if let spot = freeSpot(of: found) { return point(spot).tap() }
+            if found.exists, !found.frame.isEmpty { scroll(down: found.frame.midY > free.midY) } else { scroll(down: (step < 20) != above) }
+        }
         see(id, 5, file: file, line: line).tap()
     }
 
-    /// On the screen, and not under the tab bar.
+    /// The part of the screen between the bars.
+    private var free: CGRect {
+        var (top, bottom) = (app.frame.minY, app.frame.maxY)
+        let title = app.navigationBars.firstMatch, tabs = app.tabBars.firstMatch
+        if title.exists { top = max(top, title.frame.maxY) }
+        if tabs.exists, tabs.isHittable, tabs.frame.midY > app.frame.midY { bottom = min(bottom, tabs.frame.minY) }
+        return CGRect(x: app.frame.minX, y: top, width: app.frame.width, height: max(1, bottom - top))
+    }
+
+    /// On the screen, and no part of it under a bar. What stands in a bar itself is free.
     private func isFree(_ element: XCUIElement) -> Bool {
         guard element.exists, element.isHittable else { return false }
-        let bar = app.tabBars.firstMatch
-        return !(bar.exists && bar.isHittable && bar.frame.intersects(element.frame))
+        for bar in [app.tabBars.firstMatch, app.navigationBars.firstMatch] where bar.exists && bar.isHittable && bar.frame.intersects(element.frame) {
+            if !bar.descendants(matching: .any).matching(identifier: element.identifier).firstMatch.exists { return false }
+        }
+        return true
+    }
+
+    /// Where to tap an element that is on the screen but too large, or too near a bar, to be free as a whole.
+    private func freeSpot(of element: XCUIElement) -> CGPoint? {
+        guard element.exists else { return nil }
+        let frame = element.frame, seen = frame.intersection(free)
+        guard !seen.isNull, seen.height >= min(44, frame.height), seen.width > 0 else { return nil }
+        return CGPoint(x: seen.midX, y: seen.midY)
+    }
+
+    private func point(_ spot: CGPoint) -> XCUICoordinate {
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: spot.x - app.frame.minX, dy: spot.y - app.frame.minY))
+    }
+
+    /// Moves the page by a little more than half of what is free. A swipe would throw it, and jump over things on a low screen.
+    func scroll(down: Bool) {
+        let free = free, low = CGPoint(x: free.midX, y: free.minY + 0.8 * free.height), high = CGPoint(x: free.midX, y: free.minY + 0.2 * free.height)
+        point(down ? low : high).press(forDuration: 0.05, thenDragTo: point(down ? high : low), withVelocity: .default, thenHoldForDuration: 0.1)
     }
 
     func tab(_ name: String, file: StaticString = #filePath, line: UInt = #line) {

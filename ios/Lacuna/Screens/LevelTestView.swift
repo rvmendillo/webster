@@ -260,5 +260,5 @@ struct ComparisonView: View {
 
 struct SourceLink: View {
     let exam: Exam
-    var body: some View { if let url = URL(string: exam.source) { Link("Source", destination: url).font(.footnote).frame(minHeight: 32).accessibilityLabel("Source for \(exam.name)") } }
+    var body: some View { if let url = URL(string: exam.source) { Link(destination: url) { Text("Source").font(.footnote).frame(minWidth: 44, minHeight: 44).contentShape(.rect) }.accessibilityLabel("Source for \(exam.name)") } }
 }

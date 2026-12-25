@@ -23,7 +23,7 @@ The compiler makes a function of every fallback after `??`. Those that cannot oc
 | Left out | Why |
 |---|---|
 | The system's navigation bar, tab bar, search field and keyboard | Apple draws them. The button at the lower edge ("Next", "Got it") is audited itself, but not what it covers. |
-| What those bars cover at that moment, and 16 points beyond their edge (60 above the keyboard) | Their glass blurs the text under it. The same text is audited where it is free. |
+| What those bars cover at that moment, and beyond their edge: 60 points above the tab bar and the keyboard, 40 below the title, 16 above a button at the bottom | The system dims and blurs the text there. The same text is audited where it is free. |
 | Findings that name no element | There is nothing to look at. |
 
 ## Accuracy of the Level test

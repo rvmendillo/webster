@@ -20,7 +20,8 @@ public final class LevelTestModel {
     public private(set) var tapped: Set<Int> = []
     @ObservationIgnored private let app: AppModel
     private var test: LevelTest?
-    @ObservationIgnored private var shown = Date.distantPast, began = Date.distantPast
+    @ObservationIgnored private var shown = Date.distantPast
+    @ObservationIgnored private var began = Date.distantPast
     @ObservationIgnored private var before: Funnel?
 
     public init(app: AppModel) { self.app = app }
