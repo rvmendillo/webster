@@ -36,16 +36,7 @@ struct SettingsView: View {
                 official
                 copies
                 about
-                Section {
-                    // each question belongs to its own button: it opens from there, and two on one view can get in each other's way
-                    Button("Erase all progress", role: .destructive) { isErasing = true }
-                        .accessibilityIdentifier("erase")
-                        .confirmationDialog("Erase all progress?", isPresented: $isErasing, titleVisibility: .visible) {
-                            Button("Erase", role: .destructive) { isErasingForSure = true }
-                        } message: {
-                            Text("Every answer, result and setting on this device.")
-                        }
-                }
+                erase
             }
             .scrollContentBackground(.hidden)
             .paper()
@@ -58,10 +49,6 @@ struct SettingsView: View {
             if choosing == .folder { model.chooseFolder(url) } else { open(url) }
         }
         .fileMover(isPresented: $isSaving, file: backup) { _ in backup = nil }
-        .alert("This cannot be undone", isPresented: $isErasingForSure) {
-            Button("Erase everything", role: .destructive) { Task { await model.erase() } }
-            Button("Keep it", role: .cancel) {}
-        }
     }
 
     /// One setting as something a control can change.
@@ -169,11 +156,13 @@ struct SettingsView: View {
                 #endif
             }
             .accessibilityIdentifier("restore")
-            .confirmationDialog("Replace your progress?", isPresented: Binding { model.candidate != nil } set: { if !$0 { model.forgetCandidate() } }, titleVisibility: .visible, presenting: model.candidate) { candidate in
-                Button("Replace it", role: .destructive) { Task { await model.restore(candidate) } }
-            } message: { candidate in
-                let summary = candidate.summary
-                Text("The backup has \(count(summary.answers, "answer")) and \(count(summary.words, "taught word"))" + (summary.last.map { ", the last one of \($0.formatted(.dateTime.day().month().year()))" } ?? "") + ". What is on this device now will be gone.")
+            // asked here and not in a dialog: on iPhone a dialog that is due while the list of files closes may never open
+            if let candidate = model.candidate {
+                let summary = candidate.summary, last = summary.last.map { ", the last one of \($0.formatted(.dateTime.day().month().year()))" } ?? ""
+                Text("The backup has \(count(summary.answers, "answer")) and \(count(summary.words, "taught word"))\(last). What is on this device now will be gone.")
+                    .foregroundStyle(Color.brand(.ink))
+                Button("Replace my progress", role: .destructive) { Task { await model.restore(candidate) } }.accessibilityIdentifier("replace")
+                Button("Keep my progress") { model.forgetCandidate() }
             }
             if let folder = model.folder {
                 LabeledContent("Copies go to", value: folder)
@@ -197,6 +186,24 @@ struct SettingsView: View {
             NavigationLink("Sources and licences") { SourcesView(app: app) }.accessibilityIdentifier("sources")
             LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
             LabeledContent("Words", value: app.lexicon.version)
+        }
+        .listRowBackground(Color.brand(.card))
+    }
+
+    /// Asks twice: once in the page, and once in a dialog. Two dialogs in a row do not work: on iPhone the second one never opened.
+    private var erase: some View {
+        Section {
+            if isErasing {
+                Text("This erases every answer, result and setting on this device. Make a backup first if you may want them again.").foregroundStyle(Color.brand(.ink))
+                Button("Erase everything", role: .destructive) { isErasingForSure = true }
+                    .accessibilityIdentifier("erase-everything")
+                    .confirmationDialog("This cannot be undone", isPresented: $isErasingForSure, titleVisibility: .visible) {
+                        Button("Erase for good", role: .destructive) { Task { await model.erase() } }
+                    }
+                Button("Keep my progress") { isErasing = false }
+            } else {
+                Button("Erase all progress", role: .destructive) { isErasing = true }.accessibilityIdentifier("erase")
+            }
         }
         .listRowBackground(Color.brand(.card))
     }
