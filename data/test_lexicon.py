@@ -145,6 +145,16 @@ class Words(unittest.TestCase):
         self.assertEqual([headwords.only_a_name(p, w) for w in ("boston", "buddhist", "lodge", "Buddhist")], [True, True, False, False])
         self.assertEqual(headwords.reason_to_drop(p, "buddhist", headwords.MORE), "written with a capital")
 
+    def test_choosing_words_twice_gives_the_same(self):
+        p = self.pool()
+        p.old["aaronic"] = [{"heads": ["aaronic"], "pos": "adjective", "senses": [{"text": "Pertaining to Aaron, the first high priest.", "labels": [], "field": None, "quotes": []}]}]
+        p.spelt.add("Aaronic")
+        p.wikt["Aaronic"].append({"w": "Aaronic", "p": "adjective", "s": [{"g": "Of or relating to Aaron.", "t": []}]})
+        first = headwords.candidates(p)
+        self.assertEqual(first[0].get("Aaronic"), headwords.OLD)
+        self.assertIn("Aaronic", p.old, "it has its entry of 1913 after the first time")
+        self.assertEqual(headwords.candidates(p), first)
+
     def test_entries_that_only_point_to_another_word(self):
         for text in ("Imp. & p. p. of Lend.", ", pl. of Phalanx.", "Of Know", "See Rostrum, 2", "Imp. & archaic p. p. of Write.", ", the 2d pers. sing. imp. of Do.", "Same as Slav", "A form of the pat tense of Bid",
                      "The past or preterit tense of Arise", ", pl of Wife", "The plural of this. See This."):

@@ -145,6 +145,7 @@ class Build:
         out = headwords.Pool(entries, synsets, lists.enable(self.path("enable")), lists.twelve_dicts(self.path("12dicts")), lists.enable(self.path("yawl")),
                              lists.wordfreq(self.path("wordfreq")), wiktionary.read(self.step("extract")), webster1913.parse(self.path("webster1913")))
         out.paradigm = {k: dict(v) for k, v in out.paradigm.items()}
+        headwords.candidates(out)  # gives words like "Aaronic" their entry of 1913; done here, so that a build that goes on from saved steps has it too
         return out
 
     def words(self):
