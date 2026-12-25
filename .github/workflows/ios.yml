@@ -96,11 +96,20 @@ jobs:
           watcher=$!
           trap 'kill $watcher 2>/dev/null || true' EXIT
           set -o pipefail
-          xcodebuild -project Lacuna.xcodeproj -scheme Lacuna -destination "id=$udid" \
-            -test-timeouts-enabled YES -default-test-execution-time-allowance 2400 -maximum-test-execution-time-allowance 2400 \
-            -resultBundlePath "$RUNNER_TEMP/ui.xcresult" CODE_SIGNING_ALLOWED=NO test 2>&1 \
-            | tee "$RUNNER_TEMP/ui.log" | grep --line-buffered -E "error:|encountered an error|AUDIT|TREE|FIRST SCREEN|Test Case.*(failed|passed)" \
-            || { tail -40 "$RUNNER_TEMP/ui.log"; exit 1; }
+          ui() { # a name, then which tests
+            local name=$1; shift
+            xcodebuild -project Lacuna.xcodeproj -scheme Lacuna -destination "id=$udid" \
+              -test-timeouts-enabled YES -default-test-execution-time-allowance 2400 -maximum-test-execution-time-allowance 2400 \
+              -resultBundlePath "$RUNNER_TEMP/ui-$name.xcresult" CODE_SIGNING_ALLOWED=NO "$@" test 2>&1 \
+              | tee "$RUNNER_TEMP/ui-$name.log" | grep --line-buffered -E "error:|encountered an error|AUDIT|TREE|FIRST SCREEN|Test Case.*(failed|passed)" \
+              || { tail -40 "$RUNNER_TEMP/ui-$name.log"; return 1; }
+          }
+          # what the app must do comes first, so that a fault there is known an hour earlier; both parts have to pass
+          ui flows -only-testing:LacunaUITests/FlowTests
+          ui looks -skip-testing:LacunaUITests/FlowTests
+      - name: Crashes
+        if: always()
+        run: python3 scripts/crash-summary.py
       - name: What the app does when nobody touches it
         if: always()
         run: |
@@ -115,7 +124,7 @@ jobs:
         if: always()
         run: |
           mkdir -p "$RUNNER_TEMP/shots"
-          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/ui.xcresult" --output-path "$RUNNER_TEMP/shots" || true
+          for part in flows looks; do xcrun xcresulttool export attachments --path "$RUNNER_TEMP/ui-$part.xcresult" --output-path "$RUNNER_TEMP/shots/$part" || true; done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

@@ -88,6 +88,10 @@ struct Driver {
     /// Moves the page by a little more than half of what is free, or less on a large screen, where a finger beside a sheet would close it.
     /// A swipe would throw the page, and jump over things on a low screen.
     func scroll(down: Bool) {
+        if app.navigationBars["Settings"].exists { // a sheet that stands free on a large screen, and closes when it is dragged down
+            print("\nTREE swipe \(down ? "up" : "down") in the sheet")
+            return down ? app.swipeUp(velocity: .slow) : app.swipeDown(velocity: .slow)
+        }
         let free = free, way = min(190, 0.3 * free.height), low = CGPoint(x: free.midX, y: free.midY + way), high = CGPoint(x: free.midX, y: free.midY - way)
         point(down ? low : high).press(forDuration: 0.05, thenDragTo: point(down ? high : low), withVelocity: .default, thenHoldForDuration: 0.1)
     }
