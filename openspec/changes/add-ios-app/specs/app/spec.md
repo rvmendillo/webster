@@ -15,7 +15,7 @@ Onboarding SHALL explain the idea, ask for minutes a day, offer the Level test a
 - **THEN** the app SHALL work with a broad first estimate and offer the test on Today
 
 ### Requirement: Things to play with
-The app SHALL offer Pairs, a game of six words and their meanings against the clock. It SHALL keep the fastest game, and its answers SHALL NOT change the level. Quick Sort SHALL let the user throw the word to either side, with buttons that do the same. Pairs SHALL use words that are known or being learned, because a meaning that was seen would spoil a later check. Today SHALL show a word of the day, and its meaning only after the user said whether they know it. Movement SHALL stop when the system asks for less motion.
+The app SHALL offer Pairs, a game of six words and their meanings against the clock. It SHALL keep the fastest game, and its answers SHALL NOT change the level. It SHALL use words that are known or being learned, because a meaning that was seen would spoil a later check. Movement SHALL stop when the system asks for less motion.
 
 #### Scenario: A game of Pairs
 - **WHEN** a word and its own meaning are chosen
@@ -24,6 +24,13 @@ The app SHALL offer Pairs, a game of six words and their meanings against the cl
 #### Scenario: A wrong pair
 - **WHEN** a word and another meaning are chosen
 - **THEN** both cards SHALL shake, the miss SHALL be counted, and the level SHALL stay as it is
+
+### Requirement: Cards and a word of the day
+Quick Sort SHALL let the user throw the word to either side, with buttons that do the same. Today SHALL show a word of the day, and its meaning only after the user said whether they know it.
+
+#### Scenario: The word of the day
+- **WHEN** the user says that they know the word, or that they do not
+- **THEN** the answer SHALL be kept like a claim on the page of the word, and the meaning SHALL be shown
 
 ### Requirement: Sixteen tests
 The Tests tab SHALL list 16 tests in three groups with what each measures, its length and the last result. A result SHALL list the missed words and offer to study them.
