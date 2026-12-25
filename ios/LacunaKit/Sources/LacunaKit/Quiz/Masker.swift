@@ -56,8 +56,11 @@ struct Masker {
         Set(tokens(text).map { $0.text.lowercased() }.filter { $0.count > 1 && !stop.contains($0) })
     }
 
-    /// Whether enough is left of a text to answer a question about it.
-    static func saysEnough(_ text: String) -> Bool { contentWords(text).subtracting(frame).subtracting(people).count >= 2 }
+    /// Whether enough is left of a text to answer a question about it: two words that say something for each hidden one.
+    /// "Transmission of ▢▢▢ by ▢▢▢ waves" says too little.
+    static func saysEnough(_ shown: (text: String, count: Int)) -> Bool {
+        contentWords(shown.text).subtracting(frame).subtracting(people).count >= 2 * max(1, shown.count)
+    }
 
     /// The words of a text that give `id` away, each with the piece of spelling it shares with the word.
     func pieces(in text: String, givingAway id: WordID) -> [(token: Token, shared: String)] {

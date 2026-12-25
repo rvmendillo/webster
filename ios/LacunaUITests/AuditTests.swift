@@ -55,9 +55,10 @@ final class AuditTests: XCTestCase {
         let began = Date()
         // one kind at a time, because a slow simulator does not finish them all before the audit gives up
         var kinds: [XCUIAccessibilityAuditType] = [.contrast, .elementDetection, .hitRegion, .sufficientElementDescription, .trait]
-        // For clipped text the audit changes the text size of the running app. On iPad the system's own floating tab bar then works without
-        // end, and rows that were not drawn again count as clipped. There the largest size itself shows whether text is clipped.
-        if UIDevice.current.userInterfaceIdiom == .phone || place.hasPrefix("largest") { kinds.append(.textClipped) }
+        // For clipped text the audit changes the text size of the running app. On iPad the system's own floating tab bar can then work without
+        // end, so there only the screens without that bar are audited, at the largest size. The pictures of LookTests show the others.
+        let hasTabBar = ["Today", "Words", "Progress", "Tests"].contains { place.contains($0) }
+        if UIDevice.current.userInterfaceIdiom == .phone || place.hasPrefix("largest") && !hasTabBar { kinds.append(.textClipped) }
         for kind in kinds {
             print("\nAUDIT NOW \(place): \(kind.rawValue)") // the last of these in the log names the audit that never came back
             var found = try problems(d, kind, in: free)

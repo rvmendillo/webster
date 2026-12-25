@@ -44,7 +44,7 @@ public struct QuestionMaker: Sendable {
     func clue(_ id: WordID) -> String? {
         guard let sense = tested(id) else { return nil }
         let shown = masker.hide(id, in: sense.brief)
-        return shown.count == 0 || Masker.saysEnough(shown.text) ? shown.text : nil
+        return shown.count == 0 || Masker.saysEnough(shown) ? shown.text : nil
     }
 
     /// Whether two words are relatives or share a synonym, so that one meaning could be taken for the other.
@@ -53,13 +53,13 @@ public struct QuestionMaker: Sendable {
     private func meaning(_ id: WordID, _ random: inout some RandomNumberGenerator) -> Question.Choice? {
         guard let sense = tested(id) else { return nil }
         let right = masker.hide(id, in: sense.brief)
-        guard right.count == 0 || Masker.saysEnough(right.text) else { return nil }
+        guard right.count == 0 || Masker.saysEnough(right) else { return nil }
         var wrong: [(option: Question.Option, isMasked: Bool)] = []
         for other in lexicon.wrongOptions(for: id) {
             guard let brief = tested(other)?.brief else { continue }
             // the other definition must not mention the word that is asked, or its own word
             let own = masker.hide(other, in: brief), shown = masker.hide(id, in: own.text)
-            guard shown.count == 0, own.count == 0 || Masker.saysEnough(own.text), own.text != right.text, !wrong.contains(where: { $0.option.text == own.text }) else { continue }
+            guard shown.count == 0, own.count == 0 || Masker.saysEnough(own), own.text != right.text, !wrong.contains(where: { $0.option.text == own.text }) else { continue }
             wrong.append((Question.Option(own.text, note: lexicon.text(other)), own.count > 0))
         }
         // when the right definition has a hidden word, so must another, or the mask itself is the answer
@@ -74,7 +74,7 @@ public struct QuestionMaker: Sendable {
         let others = Array(near.prefix(6).shuffled(using: &random).prefix(3))
         guard others.count == 3 else { return nil }
         let shown = masker.hide(id, in: sense.brief, unlessIn: others)
-        guard shown.count == 0 || Masker.saysEnough(shown.text) else { return nil }
+        guard shown.count == 0 || Masker.saysEnough(shown) else { return nil }
         return choice(.definition(shown.text, sense.part), right: Question.Option(lexicon.text(id), note: sense.brief), wrong: others.map(wordOption), &random)
     }
 
@@ -121,7 +121,7 @@ public struct QuestionMaker: Sendable {
         guard let sense = tested(id) else { return nil }
         var shown = masker.hide(id, in: sense.brief)
         let text = lexicon.text(id)
-        if shown.count > 0, !Masker.saysEnough(shown.text) {
+        if shown.count > 0, !Masker.saysEnough(shown) {
             guard !mustSayEnough else { return nil }
             shown = masker.hide(only: id, in: sense.brief)
         }

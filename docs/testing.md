@@ -24,7 +24,7 @@ The compiler makes a function of every fallback after `??`. Those that cannot oc
 |---|---|
 | The system's navigation bar, tab bar, search field and keyboard | Apple draws them. The button at the lower edge ("Next", "Got it") is audited itself, but not what it covers. |
 | What those bars cover at that moment, and beyond their edge: 60 points above the tab bar and the keyboard, 40 below the title, 16 above a button at the bottom | The system dims and blurs the text there. The same text is audited where it is free. |
-| Clipped text on iPad, but for the largest text size | For this the audit changes the text size of the running app. The floating tab bar of iPadOS then lays itself out without end (seen in samples of 25 December 2026), and rows that were not drawn again count as clipped. On iPhone, and on iPad at the largest size, the audit runs and passes. |
+| Clipped text on iPad, but for the screens without a tab bar at the largest text size | For this the audit changes the text size of the running app. The floating tab bar of iPadOS then lays itself out without end (seen in samples of 25 December 2026), and rows that were not drawn again count as clipped. At the largest size this did not happen each time, but it did on the Words tab. On iPhone every screen is audited; on iPad the pictures of the four tabs were looked at. |
 | Findings that name no element | There is nothing to look at. |
 
 ## Accuracy of the Level test
@@ -66,7 +66,7 @@ One reader, the author of the build, on 23 to 25 December 2026. A fault is a que
 | New members of families | 75 | 3 (4%) | the causes were fixed |
 | Main meanings of the words that learners meet first | about 1,700 | about 60 (4%) | the right meaning was chosen in `data/meanings.tsv` |
 | First 200 study words of a middling learner | 200 | 0 because of a name or an inflected form | |
-| Ten kinds of question, eight of each, on 25 December | 80 | 4 (5%) | none: *cabernet* hides so many words that two options cannot be read, *ka* has *ha* as its opposite, *nalla* is a person's name in its sentence, the *blaze* of the sun is a glare and not a flame |
+| Ten kinds of question, eight of each, on 25 December | 80 | 4 (5%) | *cabernet* hid so many words that two options could not be read: a definition now keeps two words that say something for each hidden one. Not fixed: *ka* has *ha* as its opposite, *nalla* is a person's name in its sentence, the *blaze* of the sun is a glare and not a flame |
 | Passages, on 25 December | 32 | 1 (3%) | none: a scanned book with two misspelled words |
 | Members of 25 families, on 25 December | 103 | 2 (2%) | none: *scrunch* and *scrunchy* count as family of *crunch* |
 

@@ -4,6 +4,7 @@ import SwiftUI
 /// The second tab: the sixteen tests, and a game.
 struct TestsView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var open: Test?
 
     var body: some View {
@@ -12,7 +13,7 @@ struct TestsView: View {
                 ForEach(Test.Group.allCases) { group in
                     VStack(alignment: .leading, spacing: 12) {
                         Text(group.title).font(.serif(.title2)).foregroundStyle(Color.brand(.ink)).accessibilityAddTraits(.isHeader)
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 12, alignment: .top)], spacing: 12) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: textSize.isAccessibilitySize ? 340 : 280), spacing: 12, alignment: .top)], spacing: 12) {
                             ForEach(group.tests) { test in
                                 Button { open = test } label: { TestCard(test: test, last: app.lastResult(of: test)) }.buttonStyle(.plain).accessibilityIdentifier("test-\(test.rawValue)")
                             }

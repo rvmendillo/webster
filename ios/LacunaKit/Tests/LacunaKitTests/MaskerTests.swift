@@ -37,10 +37,12 @@ final class MaskerTests: XCTestCase {
     }
 
     func testWhetherEnoughIsLeft() {
-        XCTAssertFalse(Masker.saysEnough("The act of ▢▢▢"))
-        XCTAssertFalse(Masker.saysEnough("In a ▢▢▢ manner"))
-        XCTAssertFalse(Masker.saysEnough("A native or inhabitant of ▢▢▢"), "it fits every country")
-        XCTAssertTrue(Masker.saysEnough("A ▢▢▢ that is used to mark a grave"))
+        XCTAssertFalse(Masker.saysEnough(("The act of ▢▢▢", 1)))
+        XCTAssertFalse(Masker.saysEnough(("In a ▢▢▢ manner", 1)))
+        XCTAssertFalse(Masker.saysEnough(("A native or inhabitant of ▢▢▢", 1)), "it fits every country")
+        XCTAssertTrue(Masker.saysEnough(("A ▢▢▢ that is used to mark a grave", 1)))
+        XCTAssertFalse(Masker.saysEnough(("Transmission of ▢▢▢ by ▢▢▢ waves", 2)), "two words are not enough when two are hidden")
+        XCTAssertTrue(Masker.saysEnough(("A yellow ▢▢▢ bird that builds hanging ▢▢▢ nests", 2)))
     }
 
     func testTheLongestSharedStart() {
