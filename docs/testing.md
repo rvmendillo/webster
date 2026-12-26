@@ -33,14 +33,20 @@ On iPad, on 26 December 2026, the app stayed at full use of the processor after 
 
 On iPhone `testDark` stood still twice on 26 December 2026 for 40 minutes, until its time limit, both times in Apple's contrast check at the same place: the lower part of the Words tab, in dark. Samples show the app idle, with its main thread waiting for input, so the test tool stood still and not the app. Why there is not known. The same check passed on `0c36cfc`.
 
+In the next run on iPad the same check passed, so this happens only now and then. On iPhone `testDark` passed in the next run too.
+
+Also open, on iPad: in run 51916409088 one tap on the first answer of the Level test was lost. The video shows the answer dim for a moment, so the touch arrived, but it was not marked, and the question stayed open. The code has no rule that would ignore it. Perhaps the system cancelled the touch; that is not proven. The test did not try a second tap. It does not tap twice on purpose, because that would hide the fault.
+
 ### Results for 1.0.0
 
-The build of 1.0.0 is `28899c1` (iOS run 51903614716).
+The app file of 1.0.0 is from `28899c1`. After it only a UI test and documents changed, so both runs test the same app.
 
-| Device | Result | What did not pass |
+| Device | `28899c1`, run 51903614716 | `c0d3cbb`, run 51916409088 |
 |---|---|---|
-| iPhone 17 Pro | 12 of 14 | `testDark` of `AuditTests`: stood still, as above. `testEveryTest`: a fault of the test, which tapped "I don't know" while the button faded out; the video shows that the app had marked the answer. It passed on `6992b2d`, and the test is corrected since. |
-| iPad | 13 of 14 | `testLargestText` of `AuditTests`: timed out, as above. All user flows pass. All 14 passed on `5ab4a5b`. |
+| iPhone 17 Pro | 12 of 14: `testDark` of `AuditTests` stood still; `testEveryTest` failed by a fault of the test, which tapped "I don't know" while the button faded out, and is corrected since | **14 of 14** |
+| iPad | 13 of 14: `testLargestText` of `AuditTests` timed out | 13 of 14: `testFirstStartToTheGaps`, the lost tap |
+
+On iPad each test passed in one of the two runs. All 14 passed together on `5ab4a5b`.
 
 ## Accuracy of the Level test
 
