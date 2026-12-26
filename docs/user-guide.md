@@ -16,7 +16,7 @@ One button starts, or continues, the session of the day: words that are due, che
 
 | Group | Test | What it does |
 |---|---|---|
-| My level | Level test | Real questions, one at a time, from the whole dictionary. A right answer brings a harder word, a wrong one an easier word, and your level moves as you answer. **Complete** takes about 10 minutes, **Deep** about 25. **Quick** only asks you to tap the words you know, some of which are made up, and takes about 2 |
+| My level | Level test | Real questions, one at a time, from the whole dictionary. A right answer brings a harder word, a wrong one an easier word, and your level moves as you answer. **Complete** takes about 10 minutes, **Deep** about 25. **Quick** only asks you to tap the words you know, some of which are made up, and takes about 2. **In sentences** shows real sentences with one marked word each: tap the words you don't know, then answer ten quick questions about words you said you know. It takes about 5 to 6. *Make it more exact* goes on with the questions of the Complete test |
 | | Quick Sort | One word at a time: throw the card right if you know it, left if not, or use the buttons |
 | | Dictionary Audit | 50 random words, for a score with its margin of error |
 | | Field test | One subject, such as food or law |

@@ -203,6 +203,30 @@ public struct QuestionMaker: Sendable {
                       right: Question.Option(example.spelled, note: tested(id)?.brief), wrong: Array(wrong), &random)
     }
 
+    /// A short sentence that shows a word in use, for the Level test: of the tested meaning first, then the one that points at the meaning best.
+    public func sentence(for id: WordID) -> LevelTest.Sentence? {
+        let short = lexicon.examples(of: id).filter { 25...110 ~= $0.text.unicodeScalars.count && $0.form != .variant && Masker.tokens($0.text).count >= 5 }
+            .filter { Self.isUse($0, of: lexicon.text(id)) }
+        let test = lexicon.testedSense(id)
+        // the dictionary says for few sentences which meaning they show; one of another meaning is worse than one that does not say
+        func rank(_ e: Example) -> Int { e.sense == nil ? 1 : e.sense == test ? 2 : 0 }
+        // a capital at the start can hide a name: "Melik pitched a tent"
+        func isSmall(_ e: Example) -> Int { e.spelled.first?.isUppercase == true ? 0 : 1 }
+        return short.max { (rank($0), isSmall($0), $0.fit, $1.id) < (rank($1), isSmall($1), $1.fit, $0.id) }.map { best in
+            let isPlain = best.form == nil && best.spelled.allSatisfy { $0.isLowercase || $0 == "-" }
+            return LevelTest.Sentence(before: best.before, word: best.spelled, after: best.after, credit: credit(best), plain: isPlain ? tested(id)?.part : nil)
+        }
+    }
+
+    /// Whether a sentence uses its word. "HOCUS. To cheat", "jumbies, or evil spirits" and "this is called etiolation" explain it, and in "Mr. Therian Bostwick" it is a name.
+    static func isUse(_ example: Example, of word: String) -> Bool {
+        let (spelled, after) = (example.spelled, example.after.trimmingCharacters(in: CharacterSet(charactersIn: "\"”’'"))), before = example.before.trimmingCharacters(in: CharacterSet(charactersIn: " \"“‘'[("))
+        if [", or ", ",\" or ", ",” or ", ", or, ", ", that is", " ("].contains(where: after.hasPrefix) { return false }
+        if [", or", " called", " called a", " called an", " called the", " known as", " known as a", " known as an", " known as the"].contains(where: before.hasSuffix) { return false }
+        guard spelled != word, spelled.first?.isUppercase == true, word.first?.isLowercase == true else { return true }
+        return spelled != spelled.uppercased() && (before.last.map { ".!?:;—/".contains($0) && !["Mr.", "Mrs.", "Dr.", "St."].contains(where: before.hasSuffix) } ?? true)
+    }
+
     private func whichMeaning(_ id: WordID, _ random: inout some RandomNumberGenerator) -> Question.Choice? {
         let senses = lexicon.senses(of: id), test = lexicon.testedSense(id)
         // only sentences that a dictionary gave for one meaning; the meaning that is studied first

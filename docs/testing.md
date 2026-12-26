@@ -52,18 +52,22 @@ On iPad each test passed in one of the two runs. All 14 passed together on `5ab4
 
 1,000 simulated learners took each test: honest ones, careless ones who tap words they do not know, and learners whose knowledge does not follow the model.
 
-| | Goal | Quick | Complete | Deep |
-|---|---|---|---|---|
-| Words and questions, on average | | 96 | 88 | 162 |
-| Median error, share of the dictionary | 3% or less | 1.9% | 2.2% | 1.7% |
-| Median error of over-claimers | | 2.6% | 2.3% | 1.8% |
-| Half of the 90% range | | 6.2% | 7.2% | 5.4% |
-| The 90% range holds the truth | 85% or more | 92% | 93% | 94% |
-| Assumed-known words that are not known | 5% or less | 1.7% | 2.0% | 1.9% |
+| | Goal | Quick | In sentences | Complete | Deep |
+|---|---|---|---|---|---|
+| Words and questions, on average | | 96 | 64 | 88 | 162 |
+| Median error, share of the dictionary | 3% or less | 1.9% | 2.2% | 2.2% | 1.7% |
+| Median error of over-claimers | | 2.6% | 2.8% | 2.3% | 1.8% |
+| Half of the 90% range | | 6.2% | 7.2% | 7.2% | 5.4% |
+| The 90% range holds the truth | 85% or more | 92% | 92% | 93% | 94% |
+| Assumed-known words that are not known | 5% or less | 1.7% | 1.7% | 2.0% | 1.9% |
 
 Someone who gets everything right ends at 99% of all words or just under it, whatever they had answered before, and the app calls that level 100. One mistake gives 99 at most.
 
+The test In sentences can only use words that have a short sentence, a little more than half of all families. In the simulation they are known as often as other words of the same difficulty. For real people that is not known, and neither is whether a sentence makes it easier to judge honestly.
+
 The Quick test is as exact as the Complete one here because the simulated learners judge their own knowledge well. The Complete test does not depend on that. The dictionary is all 83,284 families.
+
+Someone who taps nothing on the pages of sentences, not even the made-up words, is corrected by the questions. With 4, 12 and 26% of all families known, the test found 4.8, 12.1 and 27.6. The Quick test, which asks nothing, gave 38 each time.
 
 Simulated learners are not people. They show that the arithmetic works, not that every real learner is measured this well. Someone who claims every word, made-up ones included, gets no level from it.
 
@@ -90,6 +94,9 @@ One reader, the author of the build, on 23 to 25 December 2026. A fault is a que
 | Ten kinds of question, eight of each, on 25 December | 80 | 4 (5%) | *cabernet* hid so many words that two options could not be read: a definition now keeps two words that say something for each hidden one. Not fixed: *ka* has *ha* as its opposite, *nalla* is a person's name in its sentence, the *blaze* of the sun is a glare and not a flame |
 | Passages, on 25 December | 32 | 1 (3%) | none: a scanned book with two misspelled words |
 | Members of 25 families, on 25 December | 103 | 2 (2%) | none: *scrunch* and *scrunchy* count as family of *crunch* |
+| Sentences of the Level test In sentences, on 26 December, after the last filter | 108 | 4 (4%) | none: three explain their word ("One is \"yok\", which means..."), one is a scrap |
+
+Three rounds of 108 sentences before that found the causes that the filters now keep out: headings, names, explanations, and made-up words with the ending of another part of speech.
 
 Another 336 questions of twelve kinds were read on 24 December to find faults, which were then fixed. The faults were not counted, so there is no rate for them.
 

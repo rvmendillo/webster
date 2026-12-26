@@ -5,11 +5,13 @@ import Observation
 @Observable @MainActor
 public final class LevelTestModel {
     public enum Screen {
-        /// The choice between the Complete and the Quick test.
+        /// The choice between the lengths.
         case setup
         case preparing
         /// "Tap the words you know." Some are made up.
         case page([String])
+        /// "Tap the words you don't know." One of them is made up.
+        case sentences([LevelTest.Sentence])
         case question(QuestionModel)
         case result(LevelResult)
     }
@@ -29,16 +31,19 @@ public final class LevelTestModel {
     /// "Page 3 of 8".
     public var place: String {
         guard let test else { return "" }
-        if case .question = test.step { return "Question \(test.asked + 1)" }
+        if case .question = test.step { return isChecking ? "Question \(test.checks.asked + 1) of \(test.checksPlanned)" : "Question \(test.asked + 1)" }
         return "Page \(min(test.pages, test.pagesDone + 1)) of \(test.pages)"
     }
 
+    /// The questions after pages of sentences, about words that were said to be known.
+    private var isChecking: Bool { test.map { $0.checks.asked < $0.checksPlanned } ?? false }
+
     /// The level so far, while questions are asked: it moves with every answer, and its range gets narrower.
-    public var level: Level? { test.flatMap { $0.asked > 0 ? $0.level : nil } }
+    public var level: Level? { test.flatMap { $0.asked + $0.checks.asked > 0 ? $0.level : nil } }
 
     /// What the last answer did: "+1.8", and from three right answers in a row "4 in a row: harder words now".
     public var momentum: String? {
-        guard let test, test.asked > 1 else { return nil }
+        guard let test, test.asked > 1 || isChecking && test.checks.asked > 0 else { return nil }
         let points = (test.change * 10).rounded() / 10, move = points == 0 ? nil : (points > 0 ? "+" : "−") + String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), abs(points))
         let row = test.streak >= 3 ? "\(test.streak) in a row: harder words now" : nil
         let parts = [move, row].compactMap { $0 }
@@ -48,12 +53,12 @@ public final class LevelTestModel {
     /// The share of the pages, or of the questions, that is done.
     public var progress: Double {
         guard let test else { return 0 }
-        if case .question = test.step { return test.progress }
-        return Double(test.pagesDone) / Double(test.pages)
+        if case .question = test.step, !isChecking { return test.progress }
+        return Double(test.pagesDone + test.checks.asked) / Double(test.pages + test.length.checks)
     }
 
-    /// A Quick test can go on with questions.
-    public var canGoOn: Bool { test.map { $0.step == nil && $0.asked == 0 } ?? false }
+    /// A Quick test, or one in sentences, can go on with questions.
+    public var canGoOn: Bool { test?.canGoOn ?? false }
 
     /// Begins where the person is likely to be, and measures anew from there.
     public func start() async {
@@ -67,21 +72,33 @@ public final class LevelTestModel {
                 }
             }
             let known = Set(learner.records.keys).union(learner.cards.keys)
-            return (LevelTest(model: learner.model, picker: WordPicker(learner.lexicon, offensive: learner.settings.includesOffensive), length: length, excluding: known, kind: kind, seed: seed), learner.funnel())
+            return (LevelTest(model: learner.model, picker: WordPicker(learner.lexicon, offensive: learner.settings.includesOffensive), length: length, excluding: known, kind: kind,
+                              sentence: maker.sentence, seed: seed), learner.funnel())
         }.value
         await show()
     }
 
-    /// Marks a word as known, or takes the mark back.
+    private var isInSentences: Bool { if case .sentences = screen { true } else { false } }
+
+    /// What to do on a page.
+    public var pageTask: String { isInSentences ? "Tap the words you don't know" : "Tap the words you know" }
+
+    /// The button below a page: it says what goes with it.
+    public var pageButton: String {
+        if isInSentences { return tapped.isEmpty ? "I know all of these" : "I know the rest" }
+        return tapped.isEmpty ? "I know none of these" : "I know \(tapped.count == 1 ? "this one" : "these \(tapped.count)")"
+    }
+
+    /// Marks a word as known, or in a sentence as not known, or takes the mark back.
     public func tap(_ place: Int) {
-        guard case .page(let words) = screen, words.indices.contains(place) else { return }
+        guard case .page(let entries) = test?.step, entries.indices.contains(place) else { return }
         if tapped.remove(place) == nil { tapped.insert(place) }
     }
 
-    /// The page is done: the words that were not tapped are not known.
+    /// The page is done: the words that were not tapped are not known, or in sentences known.
     public func finishPage() async {
         guard case .page(let entries) = test?.step else { return }
-        let seconds = max(0, app.now.timeIntervalSince(shown)) / Double(entries.count), known = tapped
+        let seconds = max(0, app.now.timeIntervalSince(shown)) / Double(entries.count), known = entries[0].sentence == nil ? tapped : Set(entries.indices).subtracting(tapped)
         app.add(entries.enumerated().map { place, entry in
             let isKnown = known.contains(place)
             // about a made-up word, "I don't know it" is the right answer
@@ -104,7 +121,9 @@ public final class LevelTestModel {
     private func show() async {
         (shown, tapped) = (app.now, [])
         switch test?.step {
-        case .page(let entries): screen = .page(entries.map(\.text))
+        case .page(let entries):
+            let sentences = entries.compactMap(\.sentence)
+            screen = sentences.isEmpty ? .page(entries.map(\.text)) : .sentences(sentences)
         case .question(let id, let kind):
             var random = SeededGenerator(seed: UInt64(id))
             guard let question = app.maker.make(kind, for: id, &random) else { return await finish() }
@@ -125,7 +144,7 @@ public final class LevelTestModel {
         let (after, comparison) = await Task.detached { (learner.funnel(), Comparison(level, lexicon: learner.lexicon)) }.value
         app.add(TestResult(test: Test.level.rawValue, date: app.now, seconds: app.now.timeIntervalSince(began), right: test.isPerfect ? level.total : min(level.total - 1, about(level.known)), asked: level.total, low: level.low / total, high: level.high / total))
         screen = .result(LevelResult(level: level, comparison: comparison, before: before, after: after, madeUpClaimed: test.madeUpClaimed, madeUpAsked: test.madeUpAsked,
-                                     alone: test.alone, inSentences: test.inSentences, isPerfect: test.isPerfect))
+                                     alone: test.alone, inSentences: test.inSentences, checks: test.checks, isPerfect: test.isPerfect))
     }
 }
 
@@ -136,6 +155,8 @@ public struct LevelResult: Sendable {
     /// The list before and after the test.
     public let before: Funnel, after: Funnel
     public let madeUpClaimed: Int, madeUpAsked: Int, alone: Learner.Score, inSentences: Learner.Score
+    /// Questions about words on the pages that were said to be known.
+    public var checks = Learner.Score()
     /// Not one mistake, up to the hardest words.
     public let isPerfect: Bool
 
@@ -151,19 +172,21 @@ public struct LevelResult: Sendable {
     /// Why a test with only right answers is not level 100.
     public var missedTop: String? {
         guard !isPerfect, alone.asked + inSentences.asked > 0, alone.right == alone.asked, inSentences.right == inSentences.asked else { return nil }
-        return madeUpClaimed > 0 ? "Every question was right, but you tapped a made-up word on the first pages, so it is not 100." : "Every question was right, but you left words untapped on the first pages, so it is not 100."
+        return madeUpClaimed > 0 ? "Every question was right, but you said you know a made-up word on the first pages, so it is not 100." : "Every question was right, but there were words on the first pages that you did not know, so it is not 100."
     }
 
     /// How well words were understood alone and in sentences. Nil when no questions were asked.
     public var comprehension: String? {
-        guard alone.asked + inSentences.asked > 0 else { return nil }
+        guard alone.asked + inSentences.asked > 0 else {
+            return checks.asked > 0 ? "Questions about words you said you know: \(checks.right) of \(checks.asked) right. They were about the words that could most easily go either way." : nil
+        }
         return "Words alone: \(alone.right) of \(alone.asked) right. Words in a sentence: \(inSentences.right) of \(inSentences.asked) right. The questions stay as hard as your level, so about half right is normal."
     }
 
     /// How far the user's own word can be trusted.
     public var honesty: String {
-        if madeUpClaimed == 0 { return "You tapped none of the \(madeUpAsked) made-up words." }
-        return "You tapped \(madeUpClaimed) of the \(madeUpAsked) made-up words. So Lacuna counts “I know it” for less, and checks more words before it takes them off your list."
+        if madeUpClaimed == 0 { return "You said you know none of the \(madeUpAsked) made-up words." }
+        return "You said you know \(madeUpClaimed) of the \(madeUpAsked) made-up words. So Lacuna counts “I know it” for less, and checks more words before it takes them off your list."
     }
 
     public var gaps: String {

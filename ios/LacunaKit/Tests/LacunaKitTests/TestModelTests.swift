@@ -233,7 +233,12 @@ import XCTest
         await model.start()
         XCTAssertEqual(model.place, "Page 1 of 8")
         XCTAssertNil(model.level, "nothing to show yet")
+        XCTAssertEqual([model.pageTask, model.pageButton], ["Tap the words you know", "I know none of these"])
         model.tap(3)
+        XCTAssertEqual(model.pageButton, "I know this one")
+        model.tap(4)
+        XCTAssertEqual(model.pageButton, "I know these 2")
+        model.tap(4)
         model.tap(3)
         model.tap(99)
         XCTAssertEqual(model.tapped, [], "a second tap takes the mark back")
@@ -245,7 +250,7 @@ import XCTest
         XCTAssertEqual(result.headline, "Level \(result.level.grade) of 100")
         XCTAssertTrue(result.size.contains("of all 83,") && result.range.contains("Nine times out of ten"), result.size)
         XCTAssertNil(result.comprehension)
-        XCTAssertEqual(result.honesty, "You tapped none of the 16 made-up words.")
+        XCTAssertEqual(result.honesty, "You said you know none of the 16 made-up words.")
         XCTAssertTrue(result.gaps.contains("fewer than before"))
         XCTAssertGreaterThan(result.comparison.common, 4000)
         XCTAssertEqual(app.results.first?.kindOfTest, .level)
@@ -264,6 +269,58 @@ import XCTest
         await model.finishPage()
         model.tap(0)
         XCTAssertEqual(app.results.count, 2)
+    }
+
+    func testTheTestInSentences() async throws {
+        let world = World(self), app = try world.open(), model = LevelTestModel(app: app)
+        model.length = .sentences
+        await model.start()
+        XCTAssertEqual(model.place, "Page 1 of 9")
+        XCTAssertEqual([model.pageTask, model.pageButton], ["Tap the words you don't know", "I know all of these"])
+        XCTAssertEqual(model.progress, 0)
+        model.tap(0)
+        XCTAssertEqual(model.pageButton, "I know the rest")
+        model.tap(0)
+        var claims = 0
+        while case .sentences(let sentences) = model.screen {
+            XCTAssertEqual(sentences.count, 6)
+            for (place, sentence) in sentences.enumerated() {
+                let id = Words.lexicon.lookUp(sentence.word)
+                if id.map({ Words.lexicon.difficulty(Words.lexicon.head($0)) < -1 }) ?? false { claims += 1 } else { model.tap(place) }
+            }
+            world.wait(12)
+            await model.finishPage()
+        }
+        XCTAssertEqual([model.place, "\(model.progress)"], ["Question 1 of 10", "\(9.0 / 19)"])
+        XCTAssertNil(model.level)
+        XCTAssertNil(model.momentum)
+        var asked = 0, moves = 0
+        while case .question(let question) = model.screen {
+            XCTAssertNotEqual(question.question.kind, .fillTheGap, "its sentence was just seen")
+            world.wait(4)
+            question.answer(right: asked != 3)
+            asked += 1
+            XCTAssertNotNil(model.level)
+            moves += model.momentum == nil ? 0 : 1
+            await model.next()
+        }
+        XCTAssertEqual(asked, 10)
+        XCTAssertGreaterThan(moves, 0, "right answers only confirm what was said, but the wrong one can be seen to move the level")
+        let result = try XCTUnwrap(result(model))
+        XCTAssertGreaterThan(claims, 10)
+        XCTAssertEqual(result.checks, .init(right: 9, asked: 10))
+        XCTAssertTrue(result.comprehension?.contains("9 of 10 right") ?? false)
+        XCTAssertNil(result.missedTop)
+        XCTAssertEqual(result.honesty, "You said you know none of the 9 made-up words.")
+        XCTAssertEqual(try app.store.answers().filter { $0.kind == .claim }.count, 45)
+        // the ten questions belong to the pages, also when the app is opened again
+        let again = try world.open().learner.level
+        XCTAssertEqual(again.known, result.level.known, accuracy: 0.02 * Double(Words.bank.total))
+        XCTAssertEqual(again.margin, result.level.margin, accuracy: 0.01)
+        XCTAssertTrue(model.canGoOn)
+        await model.goOn()
+        XCTAssertEqual(model.place, "Question 1")
+        XCTAssertFalse(model.canGoOn)
     }
 
     func testTheCompleteTest() async throws {
@@ -293,7 +350,7 @@ import XCTest
         func why(_ madeUp: Int) -> String? {
             LevelResult(level: result.level, comparison: result.comparison, before: result.before, after: result.after, madeUpClaimed: madeUp, madeUpAsked: 4, alone: .init(right: 20, asked: 20), inSentences: .init(right: 20, asked: 20), isPerfect: false).missedTop
         }
-        XCTAssertTrue(why(0)?.contains("untapped") ?? false)
+        XCTAssertTrue(why(0)?.contains("did not know") ?? false)
         XCTAssertTrue(why(1)?.contains("made-up") ?? false)
     }
 
@@ -303,7 +360,7 @@ import XCTest
         await model.start()
         await takePages(model, world, limit: 99, careless: true)
         let result = try XCTUnwrap(result(model))
-        XCTAssertTrue(result.honesty.contains("You tapped 16 of the 16 made-up words"), result.honesty)
+        XCTAssertTrue(result.honesty.contains("You said you know 16 of the 16 made-up words"), result.honesty)
         XCTAssertGreaterThan(app.learner.level.falseClaims, 0.4)
         let nothing = LevelResult(level: result.level, comparison: result.comparison, before: result.after, after: result.after, madeUpClaimed: 0, madeUpAsked: 0, alone: .init(), inSentences: .init(), isPerfect: false)
         XCTAssertTrue(nothing.gaps.hasSuffix("check or learn."))

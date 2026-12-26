@@ -116,14 +116,15 @@ final class LevelTests: XCTestCase {
     // MARK: the test
 
     private func take(seed: UInt64, _ length: LevelTest.Length = .short, claimsMadeUp: Bool = false, goesOn: Bool = false, right: ((WordID) -> Bool)? = nil, _ knows: (WordID) -> Bool) -> LevelTest {
-        var test = LevelTest(model: LevelModel(bank: Words.bank), picker: Words.picker, length: length, kind: { id, kinds in id % 5 == 0 ? nil : kinds[0] }, seed: seed), seen = Set<WordID>()
+        var test = LevelTest(model: LevelModel(bank: Words.bank), picker: Words.picker, length: length, kind: { id, kinds in id % 5 == 0 ? nil : kinds[0] }, sentence: Words.maker.sentence, seed: seed), seen = Set<WordID>()
         while true {
             if test.step == nil, goesOn { test.goOn() }
             guard let step = test.step else { break }
             switch step {
             case .page(let entries):
-                XCTAssertEqual(entries.count, LevelTest.size)
-                XCTAssertEqual(entries.count { $0.word == nil }, LevelTest.madeUp)
+                XCTAssertEqual(entries.count, length.size)
+                XCTAssertEqual(entries.count { $0.word == nil }, length.madeUp)
+                XCTAssertEqual(entries.count { $0.sentence != nil }, length == .sentences ? length.size : 0)
                 for entry in entries {
                     guard let id = entry.word else { continue }
                     XCTAssertTrue(seen.insert(id).inserted, "no word twice")
@@ -132,15 +133,21 @@ final class LevelTests: XCTestCase {
                 test.answer(right: true) // not a question
                 test.answer(known: Set(entries.indices.filter { entries[$0].word.map(knows) ?? claimsMadeUp }))
             case .question(let id, let kind):
-                XCTAssertTrue(seen.insert(id).inserted, "no word twice")
                 XCTAssertFalse(id % 5 == 0, "only words that can be asked")
+                if test.checks.asked < test.checksPlanned { // a word that was said to be known
+                    XCTAssertTrue(seen.contains(id) && knows(id))
+                    XCTAssertEqual(kind, .meaning)
+                    test.answer(right: right?(id) ?? true)
+                    continue
+                }
+                XCTAssertTrue(seen.insert(id).inserted, "no word twice")
                 XCTAssertEqual(kind, LevelTest.mix[test.asked % LevelTest.mix.count][0])
                 test.answer(known: [0]) // not a page
                 if let right { test.answer(right: right(id)) } else { test.answer(right: knows(id)) }
             }
         }
         XCTAssertEqual(test.pagesDone, length.pages)
-        XCTAssertEqual(test.madeUpAsked, length.pages * LevelTest.madeUp)
+        XCTAssertEqual(test.madeUpAsked, length.pages * length.madeUp)
         // nothing is asked after the end
         let answers = test.model.answers
         test.answer(known: [0])
@@ -156,7 +163,7 @@ final class LevelTests: XCTestCase {
                 let test = take(seed: seed, length) { Words.lexicon.difficulty($0) < limit }
                 let truth = lexicon.ids.filter { lexicon.isHead($0) && lexicon.difficulty($0) < limit }.count
                 XCTAssertEqual(test.level.known, Double(truth), accuracy: 0.08 * Double(Words.bank.total), "nobody knows words up to a line and none beyond it, so the fit is loose: \(limit) \(length)")
-                if length == .short { XCTAssertEqual(test.asked, 0) } else { XCTAssertTrue(length.fewest...length.most ~= test.asked, "\(test.asked)") }
+                if length == .short || length == .sentences { XCTAssertEqual(test.asked, 0) } else { XCTAssertTrue(length.fewest...length.most ~= test.asked, "\(test.asked)") }
             }
         }
     }
@@ -232,6 +239,76 @@ final class LevelTests: XCTestCase {
             if right { XCTAssertGreaterThan(moved, 3, "\(shown)") } else { XCTAssertLessThan(moved, -3, "\(shown)") }
             XCTAssertGreaterThanOrEqual(Set(shown).count, 9, "nearly every answer can be seen: \(shown)")
         }
+    }
+
+    // MARK: words in sentences
+
+    func testSentencesToShow() throws {
+        let maker = Words.maker
+        let sentence = try XCTUnwrap(maker.sentence(for: Words.id("obdurate")))
+        XCTAssertTrue(sentence.word.lowercased().hasPrefix("obdura"), sentence.word)
+        XCTAssertTrue(sentence.before.count + sentence.after.count > 15 && !sentence.credit.isEmpty)
+        XCTAssertNil(lexicon.ids.lazy.filter { Words.lexicon.examples(of: $0).isEmpty }.first.flatMap(maker.sentence))
+        var random = SeededGenerator(seed: 2), found = 0
+        for id in Words.picker.sample(1500, &random) {
+            guard let shown = maker.sentence(for: id) else { continue }
+            found += 1
+            XCTAssertTrue(lexicon.examples(of: id).contains { $0.text == shown.before + shown.word + shown.after && $0.text.unicodeScalars.count <= 110 })
+            if shown.plain != nil { XCTAssertEqual(shown.word, shown.word.lowercased()) }
+        }
+        XCTAssertGreaterThan(found, 600, "enough words have one")
+        let made = LevelTest.Sentence(before: "He was an ", word: "obdurate", after: " man.", credit: "", plain: .adjective).with("plindrous")
+        XCTAssertEqual(made.before + made.word + made.after, "He was a plindrous man.")
+        XCTAssertEqual(["plindrous", "indemulate", "sluddle"].map(LevelTest.Sentence.look), [.adjective, .verb, .noun])
+        func isUse(_ before: String, _ word: String, _ after: String, of text: String) -> Bool {
+            let start = before.unicodeScalars.count
+            return QuestionMaker.isUse(Example(id: 1, word: 1, sense: nil, text: before + word + after, range: start..<start + word.unicodeScalars.count, form: nil, origin: .book, credit: nil, fit: 0, wrong: []), of: text)
+        }
+        XCTAssertTrue(isUse("He was an ", "obdurate", " man.", of: "obdurate"))
+        XCTAssertTrue(isUse("", "Glaciers", " move.", of: "glacier"))
+        XCTAssertTrue(isUse("It ended. \"", "Glaciers", " move.\"", of: "glacier"))
+        XCTAssertTrue(isUse("A ", "Tibetan", " monk.", of: "Tibetan"))
+        XCTAssertFalse(isUse("", "HOCUS", ". To cheat.", of: "hocus"), "a heading")
+        XCTAssertFalse(isUse("Mr. ", "Therian", " Bostwick had been our teacher.", of: "therian"), "a name")
+        XCTAssertFalse(isUse("He told ", "Amias", " himself.", of: "amias"), "a name")
+        XCTAssertFalse(isUse("He believes that the \"", "jumbies", ",\" or evil spirits, will not come.", of: "jumby"), "explained")
+        XCTAssertFalse(isUse("They are united into a web, or ", "syncytium", ".", of: "syncytium"), "explained")
+        XCTAssertFalse(isUse("This state is called ", "etiolation", ".", of: "etiolation"), "explained")
+        XCTAssertFalse(isUse("Some are ", "polymorphic", " (many-formed).", of: "polymorphic"), "explained")
+    }
+
+    /// Questions about words that were said to be known show who said it too often.
+    func testTheChecksAfterTheSentences() {
+        let length = LevelTest.Length.sentences
+        let honest = take(seed: 4, length, right: { _ in true }) { _ in true }, boaster = take(seed: 4, length, right: { _ in false }) { _ in true }
+        XCTAssertEqual(honest.checks, .init(right: length.checks, asked: length.checks))
+        XCTAssertEqual(boaster.checks, .init(right: 0, asked: length.checks))
+        XCTAssertLessThan(boaster.level.known, honest.level.known - 0.15 * Double(Words.bank.total))
+        XCTAssertFalse(honest.isPerfect, "only questions up to the hardest words can show that")
+        let modest = take(seed: 4, length) { _ in false }
+        XCTAssertEqual(modest.checks.asked, 0, "nothing was said to be known")
+        XCTAssertLessThan(modest.level.known, 0.1 * Double(Words.bank.total))
+        // and on to the questions
+        let more = take(seed: 4, length, goesOn: true, right: { Words.lexicon.difficulty($0) < 0 }) { Words.lexicon.difficulty($0) < 0 }
+        XCTAssertTrue(LevelTest.Length.full.fewest...LevelTest.Length.full.most ~= more.asked)
+        XCTAssertEqual(more.checks.asked, length.checks)
+        // one wrong check is a mistake like any other
+        for wrong in [nil, 3] as [Int?] {
+            var test = LevelTest(model: LevelModel(bank: Words.bank), picker: Words.picker, length: length, kind: { _, kinds in kinds[0] }, sentence: Words.maker.sentence, seed: 5)
+            while let step = test.step {
+                if case .page(let entries) = step { test.answer(known: Set(entries.indices.filter { entries[$0].word != nil })) } else { test.answer(right: test.checks.asked != wrong) }
+            }
+            test.goOn()
+            while test.step != nil { test.answer(right: true) }
+            XCTAssertEqual(test.isPerfect, wrong == nil)
+        }
+        // without any sentence the pages are left out
+        XCTAssertNil(LevelTest(model: LevelModel(bank: Words.bank), picker: Words.picker, length: length, kind: { _, kinds in kinds[0] }, seed: 1).step)
+        // claimed words that cannot be asked
+        var mute = LevelTest(model: LevelModel(bank: Words.bank), picker: Words.picker, length: length, kind: { _, _ in nil }, sentence: Words.maker.sentence, seed: 1)
+        while case .page(let entries) = mute.step { mute.answer(known: Set(entries.indices)) }
+        XCTAssertNil(mute.step)
+        XCTAssertEqual([mute.checksPlanned, mute.checks.asked], [0, 0])
     }
 
     func testAQuickTestCanGoOn() {

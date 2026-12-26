@@ -47,6 +47,29 @@ final class FlowTests: XCTestCase {
         d.see("plan")
     }
 
+    /// The Level test In sentences, from its choice to its result.
+    @MainActor
+    func testTheLevelTestInSentences() {
+        let d = Driver(self)
+        d.launch("-fresh", "-learner")
+        d.tab("Tests")
+        d.tap("test-level")
+        d.tap("length-sentences")
+        d.tap("start")
+        for page in 0..<9 {
+            d.see("sentence-0", 40)
+            d.tap("sentence-\(page % 3)") // the lower ones can be behind the button
+            if page == 0 { d.shot("level-sentences") }
+            d.tap("next")
+        }
+        for _ in 0..<10 { XCTAssertTrue(d.answer(right: true), "a question about a word that was said to be known") }
+        d.see("level-result", 40)
+        d.see("comprehension")
+        d.shot("level-sentences-result")
+        d.tap("done")
+        d.see("test-level")
+    }
+
     @MainActor
     func testEveryTest() {
         let d = Driver(self)

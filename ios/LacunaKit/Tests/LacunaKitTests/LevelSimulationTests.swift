@@ -52,19 +52,20 @@ final class LevelSimulationTests: XCTestCase {
         let person = person(n, &random), lexicon = Words.lexicon
         func chance(_ id: WordID) -> Double { person.chance(lexicon.difficulty(id), lexicon.field(id), noise: noise[id]) }
         func happens(_ chance: Double) -> Bool { Double.random(in: 0..<1, using: &random) < chance }
-        var test = LevelTest(model: LevelModel(bank: Words.bank), picker: Words.picker, length: length, kind: { _, kinds in kinds[0] }, seed: UInt64(n))
+        var test = LevelTest(model: LevelModel(bank: Words.bank), picker: Words.picker, length: length, kind: { _, kinds in kinds[0] }, sentence: Words.maker.sentence, seed: UInt64(n)), said: [WordID: Bool] = [:]
         while let step = test.step {
             switch step {
             case .page(let entries):
                 test.answer(known: Set(entries.indices.filter { i in
                     guard let id = entries[i].word else { return happens(person.madeUp) }
                     let known = happens(chance(id))
+                    said[id] = known
                     return happens(known ? 0.97 : person.claims)
                 }))
-            case .question(let id, _): test.answer(right: happens(happens(chance(id)) ? 0.96 : 0.35))
+            case .question(let id, _): test.answer(right: happens(said[id] ?? happens(chance(id)) ? 0.96 : 0.35))
             }
         }
-        let level = test.model.level(), asked = test.pagesDone * LevelTest.size + test.asked
+        let level = test.model.level(), asked = test.pagesDone * length.size + test.asked + test.checks.asked
         var truth = 0.0, assumed = 0.0, wrong = 0.0
         for id in sample {
             let p = chance(id)
@@ -79,6 +80,9 @@ final class LevelSimulationTests: XCTestCase {
     }
 
     func testAThousandLearnersTakeTheQuickTest() { check(.short) }
+
+    /// Fewer words, but some have to be shown to be known.
+    func testAThousandLearnersTakeTheTestInSentences() { check(.sentences) }
 
     /// Real questions keep the same promises.
     func testAThousandLearnersTakeTheCompleteTest() { check(.full) }

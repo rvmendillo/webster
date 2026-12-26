@@ -24,7 +24,7 @@ struct LevelTestView: View {
 
     private var isAsking: Bool {
         switch model.screen {
-        case .page, .question: true
+        case .page, .sentences, .question: true
         default: false
         }
     }
@@ -44,7 +44,8 @@ struct LevelTestContent: View {
         switch model.screen {
         case .setup: setup
         case .preparing: ProgressView("One moment").controlSize(.large)
-        case .page(let words): page(words).id(model.place)
+        case .page(let words): page { wordButtons(words) }.id(model.place)
+        case .sentences(let sentences): page { sentenceButtons(sentences) }.id(model.place)
         case .question(let question): QuestionView(question: question, app: app) { Task { await model.next() } }.id(ObjectIdentifier(question))
         case .result(let result): LevelResultView(model: model, result: result, app: app, done: done)
         }
@@ -54,7 +55,7 @@ struct LevelTestContent: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 Text("How many words do you know?").font(.serif(.largeTitle, .bold)).foregroundStyle(Color.brand(.ink))
-                Text("The words come from the whole dictionary, old and rare ones too. First you tap the words you know on a page: tap a word only when you could say what it means, because some are made up. Then you answer questions. A right answer brings a harder word, a wrong one an easier word.").foregroundStyle(Color.brand(.quiet))
+                Text("The words come from the whole dictionary, old and rare ones too. First come pages of words, and you say which ones you know: only those whose meaning you could tell, because some are made up. Then you answer questions. A right answer brings a harder word, a wrong one an easier word.").foregroundStyle(Color.brand(.quiet))
                 ForEach(LevelTest.Length.allCases) { length in
                     let isChosen = length == model.length
                     Button { model.length = length } label: {
@@ -85,35 +86,77 @@ struct LevelTestContent: View {
     private var isLow: Bool { height == .compact && textSize.isAccessibilitySize }
 
     private var goOn: some View {
-        Button(model.tapped.isEmpty ? "I know none of these" : "I know \(model.tapped.count == 1 ? "this one" : "these \(model.tapped.count)")") { if ready == model.place { Task { await model.finishPage() } } }
+        Button(model.pageButton) { if ready == model.place { Task { await model.finishPage() } } }
             .buttonStyle(MainButton())
             .accessibilityIdentifier("next")
     }
 
-    private func page(_ words: [String]) -> some View {
+    private func wordButtons(_ words: [String]) -> some View {
+        Columns(least: textSize.isAccessibilitySize ? 260 : 148, space: 10) {
+            ForEach(words.indices, id: \.self) { place in
+                let isTapped = model.tapped.contains(place)
+                Button { model.tap(place) } label: {
+                    Text(words[place])
+                        .font(.serif(.title3, .medium))
+                        .minimumScaleFactor(0.6)
+                        .lineLimit(2)
+                        .padding(10)
+                        .frame(maxWidth: .infinity, minHeight: 58)
+                        .foregroundStyle(Color.brand(isTapped ? .onMarigold : .ink))
+                        .background(Color.brand(isTapped ? .marigold : .card), in: .rect(cornerRadius: 16))
+                        .overlay { if !isTapped { RoundedRectangle(cornerRadius: 16).strokeBorder(Color.brand(.line), lineWidth: 1.5) } }
+                        .contentShape(.rect(cornerRadius: 16))
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isTapped ? .isSelected : [])
+                .accessibilityIdentifier("word-\(place)")
+            }
+        }
+    }
+
+    /// Each sentence is one button, and its word is the marked one. What is tapped is not known.
+    private func sentenceButtons(_ sentences: [LevelTest.Sentence]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("One word on each page is made up, even inside a real quotation.").font(.subheadline).foregroundStyle(Color.brand(.quiet))
+            ForEach(sentences.indices, id: \.self) { place in
+                let sentence = sentences[place], isTapped = model.tapped.contains(place)
+                Button { model.tap(place) } label: {
+                    HStack(alignment: .top, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(marked(sentence, isTapped)).font(.serif(.body, .regular)).lineSpacing(4)
+                            Text(sentence.credit).font(.caption).foregroundStyle(Color.brand(.quiet))
+                        }
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Image(systemName: isTapped ? "questionmark.circle.fill" : "circle").font(.title3).foregroundStyle(Color.brand(isTapped ? .amber : .quiet))
+                    }
+                    .foregroundStyle(Color.brand(.ink))
+                    .padding(14)
+                    .background(Color.brand(.card), in: .rect(cornerRadius: 16))
+                    .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(Color.brand(isTapped ? .marigold : .line), lineWidth: isTapped ? 2.5 : 1.5) }
+                    .contentShape(.rect(cornerRadius: 16))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(sentence.word). \(sentence.before)\(sentence.word)\(sentence.after)")
+                .accessibilityValue(isTapped ? "I don't know it" : "I know it")
+                .accessibilityIdentifier("sentence-\(place)")
+            }
+        }
+    }
+
+    private func marked(_ sentence: LevelTest.Sentence, _ isTapped: Bool) -> AttributedString {
+        var word = AttributedString(sentence.word)
+        word.swiftUI.font = .serif(.body, .bold)
+        word.swiftUI.underlineStyle = isTapped ? Text.LineStyle(pattern: .dash) : Text.LineStyle.single
+        word.swiftUI.foregroundColor = Color.brand(.amber)
+        return AttributedString(sentence.before) + word + AttributedString(sentence.after)
+    }
+
+    private func page(@ViewBuilder _ buttons: () -> some View) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Tap the words you know").font(.serif(.title2)).foregroundStyle(Color.brand(.ink)).accessibilityAddTraits(.isHeader)
-                Columns(least: textSize.isAccessibilitySize ? 260 : 148, space: 10) {
-                    ForEach(words.indices, id: \.self) { place in
-                        let isTapped = model.tapped.contains(place)
-                        Button { model.tap(place) } label: {
-                            Text(words[place])
-                                .font(.serif(.title3, .medium))
-                                .minimumScaleFactor(0.6)
-                                .lineLimit(2)
-                                .padding(10)
-                                .frame(maxWidth: .infinity, minHeight: 58)
-                                .foregroundStyle(Color.brand(isTapped ? .onMarigold : .ink))
-                                .background(Color.brand(isTapped ? .marigold : .card), in: .rect(cornerRadius: 16))
-                                .overlay { if !isTapped { RoundedRectangle(cornerRadius: 16).strokeBorder(Color.brand(.line), lineWidth: 1.5) } }
-                                .contentShape(.rect(cornerRadius: 16))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(isTapped ? .isSelected : [])
-                        .accessibilityIdentifier("word-\(place)")
-                    }
-                }
+                Text(model.pageTask).font(.serif(.title2)).foregroundStyle(Color.brand(.ink)).accessibilityAddTraits(.isHeader)
+                buttons()
                 if isLow { goOn }
             }
             .padding()

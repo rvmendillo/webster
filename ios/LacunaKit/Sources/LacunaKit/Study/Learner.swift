@@ -45,10 +45,13 @@ public struct Learner: Sendable {
         // As in the test itself: when it asked questions, its pages only said where to begin. A later test that was left half way is not it.
         let test = saved.lastLevelTest
         func isPart(_ answer: Answer) -> Bool { test.map { answer.place == .levelTest && answer.date >= $0.start && answer.date <= $0.end } ?? false }
-        let hadQuestions = saved.answers.contains { $0.kind.showsLevel && isPart($0) }
+        // the questions after pages of sentences check words of those pages, and count together with them
+        let onPages = Set(saved.answers.filter { $0.kind == .claim && isPart($0) }.map(\.word))
+        func measures(_ answer: Answer) -> Bool { answer.kind.showsLevel && !onPages.contains(answer.word) }
+        let hadQuestions = saved.answers.contains { isPart($0) && measures($0) }
         for answer in saved.answers {
             if let found = self.evidence(answer) {
-                if let test, answer.date < test.start || hadQuestions && isPart(answer) && !answer.kind.showsLevel { older.append(found) } else { evidence.append(found) }
+                if let test, answer.date < test.start || hadQuestions && isPart(answer) && !measures(answer) { older.append(found) } else { evidence.append(found) }
             }
             keep(answer)
         }
