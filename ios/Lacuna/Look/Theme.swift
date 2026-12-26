@@ -158,6 +158,8 @@ struct Columns: Layout {
     let least: CGFloat
     var space: CGFloat = 16
     var rowSpace: CGFloat = 10
+    /// Whether the low ones of a row stand at its top, and not in its middle.
+    var atTop = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         // a parent may ask with no width, or with an endless one
@@ -171,7 +173,7 @@ struct Columns: Layout {
         for (row, height) in heights(subviews, columns).enumerated() {
             for place in 0..<columns.count where row * columns.count + place < subviews.count {
                 let left = bounds.minX + CGFloat(place) * (columns.width + space)
-                subviews[row * columns.count + place].place(at: CGPoint(x: left, y: top + height / 2), anchor: .leading, proposal: ProposedViewSize(width: columns.width, height: height))
+                subviews[row * columns.count + place].place(at: CGPoint(x: left, y: atTop ? top : top + height / 2), anchor: atTop ? .topLeading : .leading, proposal: ProposedViewSize(width: columns.width, height: height))
             }
             top += height + rowSpace
         }

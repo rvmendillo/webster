@@ -9,6 +9,7 @@ extension UTType {
 /// Everything the user can set.
 struct SettingsView: View {
     private enum Files { case backup, folder }
+    private enum Erasing { case no, asked, askedAgain }
 
     @Environment(\.dismiss) private var dismiss
     @State private var model: SettingsModel
@@ -18,7 +19,7 @@ struct SettingsView: View {
     @State private var backup: URL?
     @State private var isSaving = false
     /// How often the user has said that all progress may go.
-    @State private var erasing = 0
+    @State private var erasing = Erasing.no
     let app: AppModel
 
     init(app: AppModel) {
@@ -194,16 +195,16 @@ struct SettingsView: View {
     /// the dialog belongs to is gone, and so is the dialog (seen in recordings of 25 December 2026).
     private var erase: some View {
         Section {
-            if erasing == 0 {
-                Button("Erase all progress", role: .destructive) { erasing = 1 }.accessibilityIdentifier("erase")
+            if erasing == .no {
+                Button("Erase all progress", role: .destructive) { erasing = .asked }.accessibilityIdentifier("erase")
             } else {
                 Text("This erases every answer, result and setting on this device, and cannot be undone. Make a backup first if you may want them again.").foregroundStyle(Color.brand(.ink))
                 // the second time the two buttons change places, so that a double tap erases nothing
-                if erasing == 1 { Button("Erase everything", role: .destructive) { erasing = 2 }.accessibilityIdentifier("erase-everything") }
-                Button("Keep my progress") { erasing = 0 }
-                if erasing == 2 {
+                if erasing == .asked { Button("Erase everything", role: .destructive) { erasing = .askedAgain }.accessibilityIdentifier("erase-everything") }
+                Button("Keep my progress") { erasing = .no }
+                if erasing == .askedAgain {
                     Button("Yes, erase for good", role: .destructive) {
-                        erasing = 0
+                        erasing = .no
                         Task { await model.erase() }
                     }
                     .accessibilityIdentifier("erase-for-good")

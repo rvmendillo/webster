@@ -25,10 +25,9 @@ The compiler makes a function of every fallback after `??`. Those that cannot oc
 | The system's navigation bar, tab bar, search field and keyboard | Apple draws them. The button at the lower edge ("Next", "Got it") is audited itself, but not what it covers. |
 | What those bars cover at that moment, and beyond their edge: 60 points above the tab bar and the keyboard, 40 below the title, 16 above a button at the bottom | The system dims and blurs the text there. The same text is audited where it is free. |
 | Clipped text on iPad, but for the screens without a tab bar at the largest text size | For this the audit changes the text size of the running app. The floating tab bar of iPadOS then lays itself out without end (seen in samples of 25 December 2026), and rows that were not drawn again count as clipped. At the largest size this did not happen each time, but it did on the Words tab. On iPhone every screen is audited; on iPad the pictures of the four tabs were looked at. |
-| Clipped text above the keyboard, but for the largest text size | The audit makes the text larger, and it grows down behind the keyboard. A recording of 25 December 2026 shows the text whole at each size. |
 | Findings that name no element | There is nothing to look at. |
 
-Open: on iPad at the largest text size the tests also stalled twice outside that audit, once on the Words tab and once in landscape, while the app used little of the processor. The cause is not known. The job now shows what the app does when the tests write nothing for three minutes.
+Open: on iPad at the largest text size the tests also stalled twice outside that audit, once on the Words tab and once in landscape, while the app used little of the processor. The cause is not known. One suspect is gone: no page lays out a lazy grid any more. The job shows what the app does when it is busy for 100 seconds, or when the tests write nothing for three minutes.
 
 ## Accuracy of the Level test
 

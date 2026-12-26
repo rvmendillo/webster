@@ -71,9 +71,10 @@ struct Driver {
         return CGRect(x: app.frame.minX, y: top, width: app.frame.width, height: max(1, bottom - top))
     }
 
-    /// On the screen, and no part of it under a bar. What stands in a bar itself is free.
+    /// On the screen as a whole, and no part of it under a bar. What stands in a bar itself is free. For an element that hangs over the edge
+    /// of the screen, `tap` of XCTest moves the page by itself, and not always to the right place.
     private func isFree(_ element: XCUIElement) -> Bool {
-        guard element.exists, element.isHittable else { return false }
+        guard element.exists, element.isHittable, app.frame.contains(element.frame) else { return false }
         for bar in [app.tabBars.firstMatch, app.navigationBars.firstMatch] where bar.exists && bar.isHittable && bar.frame.intersects(element.frame) {
             if !bar.descendants(matching: .any).matching(identifier: element.identifier).firstMatch.exists { return false }
         }

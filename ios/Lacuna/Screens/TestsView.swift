@@ -13,7 +13,7 @@ struct TestsView: View {
                 ForEach(Test.Group.allCases) { group in
                     VStack(alignment: .leading, spacing: 12) {
                         Text(group.title).font(.serif(.title2)).foregroundStyle(Color.brand(.ink)).accessibilityAddTraits(.isHeader)
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: textSize.isAccessibilitySize ? 340 : 280), spacing: 12, alignment: .top)], spacing: 12) {
+                        Columns(least: textSize.isAccessibilitySize ? 340 : 280, space: 12, rowSpace: 12, atTop: true) {
                             ForEach(group.tests) { test in
                                 Button { open = test } label: { TestCard(test: test, last: app.lastResult(of: test)) }.buttonStyle(.plain).accessibilityIdentifier("test-\(test.rawValue)")
                             }
