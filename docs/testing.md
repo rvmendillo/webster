@@ -29,16 +29,18 @@ The compiler makes a function of every fallback after `??`. Those that cannot oc
 
 Open: on iPad at the largest text size the tests also stalled twice outside that audit, once on the Words tab and once in landscape, while the app used little of the processor. The cause is not known. One suspect is gone: no page lays out a lazy grid any more. The job shows what the app does when it is busy for 100 seconds, or when the tests write nothing for three minutes.
 
-On iPhone the same happened once, on 26 December 2026: `testDark` stood still for 40 minutes inside Apple's contrast check on the Words tab, until its time limit. Samples show the app idle, with no use of the processor and its main thread waiting for input, so the test tool stood still and not the app.
+On iPad, on 26 December 2026, the app stayed at full use of the processor after the check for clipped text on "Write the word", at the largest text size, and the test timed out. That check changes the text size of the running app. No call stack was recorded, so the cause is not known: it can be the app or the system. A user could perhaps meet it by changing the text size while such a question is open; nobody has tried.
+
+On iPhone `testDark` stood still twice on 26 December 2026 for 40 minutes, until its time limit, both times in Apple's contrast check at the same place: the lower part of the Words tab, in dark. Samples show the app idle, with its main thread waiting for input, so the test tool stood still and not the app. Why there is not known. The same check passed on `0c36cfc`.
 
 ### Results for 1.0.0
 
-| Device | Build | Result |
-|---|---|---|
-| iPhone 17 Pro | `6992b2d` | 13 of 14 pass. The other is the stalled `testDark` of `AuditTests`. It passed on `0c36cfc`, the build before, whose colours are the same. |
-| iPad | `5ab4a5b` | 14 of 14 pass. The builds after it have no full result on iPad: no free Mac, or the owner said to skip it. |
+The build of 1.0.0 is `28899c1` (iOS run 51903614716).
 
-After `6992b2d` one thing in the app changed: at the largest text sizes, on a phone on its side, the button of the word pages of the Level test comes after the words. It left almost no room for them before.
+| Device | Result | What did not pass |
+|---|---|---|
+| iPhone 17 Pro | 12 of 14 | `testDark` of `AuditTests`: stood still, as above. `testEveryTest`: a fault of the test, which tapped "I don't know" while the button faded out; the video shows that the app had marked the answer. It passed on `6992b2d`, and the test is corrected since. |
+| iPad | 13 of 14 | `testLargestText` of `AuditTests`: timed out, as above. All user flows pass. All 14 passed on `5ab4a5b`. |
 
 ## Accuracy of the Level test
 

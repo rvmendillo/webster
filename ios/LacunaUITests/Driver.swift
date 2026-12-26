@@ -124,8 +124,13 @@ struct Driver {
             for _ in 0..<6 where !first.isHittable { app.swipeUp() }
             first.tap()
         } else {
-            if element("writing").exists { element("writing").typeText("word\n") }
-            if giveUp.exists {
+            // a written answer is marked at once; the button to give up fades out then, and must not be tapped any more
+            var isMarked = false
+            if element("writing").exists {
+                element("writing").typeText("word\n")
+                isMarked = element("verdict").waitForExistence(timeout: 5)
+            }
+            if !isMarked, giveUp.exists {
                 for _ in 0..<6 where !giveUp.isHittable { app.swipeUp() }
                 giveUp.tap()
             }
