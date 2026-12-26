@@ -21,4 +21,4 @@
 
 ## 5. Gates
 - [x] 5.1 Process tests, OpenSpec, package tests and coverage gate pass
-- [ ] 5.2 `bmad-review`, then `bmad-code-review`
+- [x] 5.2 `bmad-review`, then `bmad-code-review`

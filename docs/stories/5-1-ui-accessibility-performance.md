@@ -1,6 +1,6 @@
 # Story 5.1: UI, accessibility and performance tests
 
-Status: in-progress
+Status: review
 
 Spec Kit feature: `specs/004-ios-app/`. OpenSpec change: `add-release-quality`.
 

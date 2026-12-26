@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0 (preview, not released)
+## 1.0.0 (26 December 2026)
 
 - A level from 0 to 100 that counts every word. 100 means all of them: a test without one mistake, up to the hardest words, or proof of each.
 - An interactive Level test: real questions that follow the answers, with the level so far on the screen. Complete, Deep or Quick, and a comparison with exams, school systems and native speakers.

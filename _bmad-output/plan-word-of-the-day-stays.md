@@ -3,7 +3,7 @@ title: 'The word of the day stays, whole text in landscape, no swearing definiti
 type: bugfix
 ticket: ''
 created: '2026-12-26'
-status: in-review
+status: built
 baseline_revision: '0c36cfcdc78a4f367abb6b72ef1b1e55b6cbc61d'
 route: oneshot
 route_source: auto

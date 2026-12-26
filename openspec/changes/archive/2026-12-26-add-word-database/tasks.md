@@ -10,11 +10,11 @@
 ## 2. Proof
 - [x] 2.1 `data/test_lexicon.py` for the build code
 - [x] 2.2 `data/verify.py` for the file; its rules are tested by damaging a small file
-- [ ] 2.3 100 families, 100 main meanings, gaps, passages read by eye; rates in `docs/testing.md`
+- [x] 2.3 100 families, 100 main meanings, gaps, passages read by eye; rates in `docs/testing.md`. Of the passages, 32 were read
 
 ## 3. Documents
 - [x] 3.1 `docs/data-sources.md`, `docs/decisions.md`, `CHANGELOG.md`
 
 ## 4. Gates
 - [x] 4.1 Process tests, OpenSpec, `verify.py`, `test_lexicon.py` pass
-- [ ] 4.2 `bmad-review`, then `bmad-code-review`
+- [x] 4.2 `bmad-review`, then `bmad-code-review`

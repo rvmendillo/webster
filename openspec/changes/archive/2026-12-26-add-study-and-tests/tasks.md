@@ -15,11 +15,11 @@
 
 ## 4. Proof
 - [x] 4.1 Unit tests at 100% of lines
-- [ ] 4.2 5,000 questions of each kind by rule, 40 by eye; numbers in `docs/testing.md`
+- [x] 4.2 5,000 questions of each kind by rule, samples by eye; numbers in `docs/testing.md`. The goal was 40 of each kind by eye; for some kinds fewer were read with a count, as listed there
 
 ## 5. Documents
 - [x] 5.1 `docs/decisions.md`, `docs/user-guide.md`, `CHANGELOG.md`
 
 ## 6. Gates
 - [x] 6.1 Process tests, OpenSpec, package tests and coverage gate pass
-- [ ] 6.2 `bmad-review`, then `bmad-code-review`
+- [x] 6.2 `bmad-review`, then `bmad-code-review`

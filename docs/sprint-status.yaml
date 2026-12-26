@@ -12,10 +12,10 @@ development_status:
   3-2-twelve-question-types: review
   epic-4: in-progress
   4-1-brand: review
-  4-2-shell-onboarding-today: in-progress
-  4-3-tests: in-progress
-  4-4-words-and-merriam-webster: in-progress
-  4-5-progress-settings-backup: in-progress
+  4-2-shell-onboarding-today: review
+  4-3-tests: review
+  4-4-words-and-merriam-webster: review
+  4-5-progress-settings-backup: review
   epic-5: in-progress
-  5-1-ui-accessibility-performance: in-progress
-  5-2-docs-ipa-release: in-progress
+  5-1-ui-accessibility-performance: review
+  5-2-docs-ipa-release: review

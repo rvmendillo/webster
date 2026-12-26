@@ -1,6 +1,6 @@
 # Story 4.5: Progress, Settings, reminders and backup
 
-Status: in-progress
+Status: review
 
 Spec Kit feature: `specs/004-ios-app/`. OpenSpec change: `add-ios-app`.
 

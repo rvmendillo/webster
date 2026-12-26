@@ -29,6 +29,17 @@ The compiler makes a function of every fallback after `??`. Those that cannot oc
 
 Open: on iPad at the largest text size the tests also stalled twice outside that audit, once on the Words tab and once in landscape, while the app used little of the processor. The cause is not known. One suspect is gone: no page lays out a lazy grid any more. The job shows what the app does when it is busy for 100 seconds, or when the tests write nothing for three minutes.
 
+On iPhone the same happened once, on 26 December 2026: `testDark` stood still for 40 minutes inside Apple's contrast check on the Words tab, until its time limit. Samples show the app idle, with no use of the processor and its main thread waiting for input, so the test tool stood still and not the app.
+
+### Results for 1.0.0
+
+| Device | Build | Result |
+|---|---|---|
+| iPhone 17 Pro | `6992b2d` | 13 of 14 pass. The other is the stalled `testDark` of `AuditTests`. It passed on `0c36cfc`, the build before, whose colours are the same. |
+| iPad | `5ab4a5b` | 14 of 14 pass. The builds after it have no full result on iPad: no free Mac, or the owner said to skip it. |
+
+After `6992b2d` one thing in the app changed: at the largest text sizes, on a phone on its side, the button of the word pages of the Level test comes after the words. It left almost no room for them before.
+
 ## Accuracy of the Level test
 
 1,000 simulated learners took each test: honest ones, careless ones who tap words they do not know, and learners whose knowledge does not follow the model.

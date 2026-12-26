@@ -1,6 +1,6 @@
 # Story 4.3: Tests
 
-Status: in-progress
+Status: review
 
 Spec Kit feature: `specs/004-ios-app/`. OpenSpec change: `add-ios-app`.
 

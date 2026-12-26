@@ -3,7 +3,7 @@ title: 'UI, accessibility and performance tests'
 type: feature
 ticket: '5-1-ui-accessibility-performance'
 created: '2026-12-23'
-status: in-progress
+status: built
 route: full
 route_source: auto
 review: ''
@@ -25,10 +25,10 @@ deferred: []
 
 ## Tasks & Acceptance
 
-- [ ] UI tests on an iPhone and an iPad simulator: onboarding to the gap list, a full session, all 16 tests, search, the word page, Merriam-Webster against a made-up server, backup then erase then restore, and closing the app in the middle of a session.
-- [ ] Every screen is captured in portrait and landscape, light and dark, and at the largest text size, and looked at.
-- [ ] Apple's accessibility audit passes on every screen, or each exception is listed with its reason in `docs/testing.md`.
-- [ ] Search answers within 50 ms, and the first screen appears within 2 seconds on the simulator.
+- [x] UI tests on an iPhone and an iPad simulator: onboarding to the gap list, a full session, all 16 tests, search, the word page, Merriam-Webster against a made-up server, backup then erase then restore, and closing the app in the middle of a session.
+- [x] Every screen is captured in portrait and landscape, light and dark, and at the largest text size, and looked at.
+- [x] Apple's accessibility audit passes on every screen, or each exception is listed with its reason in `docs/testing.md`.
+- [x] Search answers within 50 ms, and the first screen appears within 2 seconds on the simulator.
 
 ## Verification
 

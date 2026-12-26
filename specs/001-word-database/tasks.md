@@ -10,5 +10,5 @@
 - [x] T008 Wrong options for words and sentences: `options.py`, `gaps.py`
 - [x] T009 Write and compress the file: `writer.py`, `data/build.py`
 - [x] T010 Checks: `data/verify.py`, `data/test_lexicon.py`
-- [ ] T011 Read samples by eye and record the error rates in `docs/testing.md`
+- [x] T011 Read samples by eye and record the error rates in `docs/testing.md`
 - [x] T012 Credit the sources in `docs/data-sources.md`

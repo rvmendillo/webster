@@ -3,7 +3,7 @@ title: 'Words, the word page and Merriam-Webster'
 type: feature
 ticket: '4-4-words-and-merriam-webster'
 created: '2026-12-23'
-status: in-progress
+status: built
 route: full
 route_source: auto
 review: ''
@@ -25,13 +25,13 @@ deferred: []
 
 ## Tasks & Acceptance
 
-- [ ] The Words tab lists every word from A to Z with its state, jumps by letter, and filters by state and set.
-- [ ] Search finds words by their start and by inflected forms ("ran" finds "run").
-- [ ] The word page shows everything in FR4 and where each part comes from.
-- [ ] With a key, the page offers "Look up in Merriam-Webster". One tap makes one request. The entry shows their logo and name. Nothing is saved.
-- [ ] Without a key, the page offers a link to the word on merriam-webster.com, and Settings explains how to get a key.
-- [ ] A wrong key, an unknown word (with their suggestions), no network and the daily limit each have their own message.
-- [ ] The app says it is independent of Merriam-Webster.
+- [x] The Words tab lists every word from A to Z with its state, jumps by letter, and filters by state and set.
+- [x] Search finds words by their start and by inflected forms ("ran" finds "run").
+- [x] The word page shows everything in FR4 and where each part comes from.
+- [x] With a key, the page offers "Look up in Merriam-Webster". One tap makes one request. The entry shows their logo and name. Nothing is saved.
+- [x] Without a key, the page offers a link to the word on merriam-webster.com, and Settings explains how to get a key.
+- [x] A wrong key, an unknown word (with their suggestions), no network and the daily limit each have their own message.
+- [x] The app says it is independent of Merriam-Webster.
 
 ## Verification
 

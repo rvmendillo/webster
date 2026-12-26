@@ -1,6 +1,6 @@
 # Story 4.4: Words, the word page and Merriam-Webster
 
-Status: in-progress
+Status: review
 
 Spec Kit feature: `specs/004-ios-app/`. OpenSpec change: `add-ios-app`.
 

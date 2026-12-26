@@ -3,7 +3,7 @@ title: 'A Level test that moves the level'
 type: bugfix
 ticket: ''
 created: '2026-12-25'
-status: in-review
+status: built
 baseline_revision: '3334c4f8eb22a4c49aa9e4742af6b12dc0663c87'
 route: oneshot
 route_source: auto

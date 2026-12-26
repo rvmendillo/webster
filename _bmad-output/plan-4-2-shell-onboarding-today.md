@@ -3,7 +3,7 @@ title: 'App shell, onboarding and Today'
 type: feature
 ticket: '4-2-shell-onboarding-today'
 created: '2026-12-23'
-status: in-progress
+status: built
 route: full
 route_source: auto
 review: ''
@@ -24,11 +24,11 @@ deferred: []
 
 ## Tasks & Acceptance
 
-- [ ] Four tabs: Today, Tests, Words, Progress. Settings opens from Today and Progress.
-- [ ] Onboarding explains the idea in three short pages, asks for minutes a day, runs the Level test, and ends with the user's gaps. It can be skipped and taken later.
-- [ ] Today shows the funnel, today's plan with its length in minutes, and one main button that starts or continues the session.
-- [ ] A session shows check questions, lessons and reviews, saves after every answer, and ends with a summary.
-- [ ] Everything works in portrait and landscape on iPhone and iPad.
+- [x] Four tabs: Today, Tests, Words, Progress. Settings opens from Today and Progress.
+- [x] Onboarding explains the idea in three short pages, asks for minutes a day, runs the Level test, and ends with the user's gaps. It can be skipped and taken later.
+- [x] Today shows the funnel, today's plan with its length in minutes, and one main button that starts or continues the session.
+- [x] A session shows check questions, lessons and reviews, saves after every answer, and ends with a summary.
+- [x] Everything works in portrait and landscape on iPhone and iPad.
 
 ## Verification
 

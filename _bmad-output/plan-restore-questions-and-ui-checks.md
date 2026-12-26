@@ -3,7 +3,7 @@ title: 'Working restore, fairer questions, UI checks that can be read'
 type: bugfix
 ticket: ''
 created: '2026-12-24'
-status: in-review
+status: built
 baseline_revision: 'eda9ba07efa1d705cf82dc6f341645cf9a264772'
 route: oneshot
 route_source: auto

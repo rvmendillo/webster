@@ -36,6 +36,7 @@ struct LevelTestContent: View {
     let done: () -> Void
 
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.verticalSizeClass) private var height
     /// The page whose button may be tapped. A double tap on one page must not say "none of these" about the next.
     @State private var ready = ""
 
@@ -80,6 +81,15 @@ struct LevelTestContent: View {
         }
     }
 
+    /// With large text on a phone on its side, a button that keeps its place would leave no room for the words. It comes after them then.
+    private var isLow: Bool { height == .compact && textSize.isAccessibilitySize }
+
+    private var goOn: some View {
+        Button(model.tapped.isEmpty ? "I know none of these" : "I know \(model.tapped.count == 1 ? "this one" : "these \(model.tapped.count)")") { if ready == model.place { Task { await model.finishPage() } } }
+            .buttonStyle(MainButton())
+            .accessibilityIdentifier("next")
+    }
+
     private func page(_ words: [String]) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -104,17 +114,13 @@ struct LevelTestContent: View {
                         .accessibilityIdentifier("word-\(place)")
                     }
                 }
+                if isLow { goOn }
             }
             .padding()
             .readable(900)
         }
         .safeAreaInset(edge: .bottom) {
-            Button(model.tapped.isEmpty ? "I know none of these" : "I know \(model.tapped.count == 1 ? "this one" : "these \(model.tapped.count)")") { if ready == model.place { Task { await model.finishPage() } } }
-                .buttonStyle(MainButton())
-                .readable(480)
-                .padding()
-                .accessibilityIdentifier("next")
-                .background(Color.brand(.paper).ignoresSafeArea())
+            if !isLow { goOn.readable(480).padding().background(Color.brand(.paper).ignoresSafeArea()) }
         }
         .task(id: model.place) {
             try? await Task.sleep(for: .milliseconds(600))

@@ -3,7 +3,7 @@ title: 'Tests'
 type: feature
 ticket: '4-3-tests'
 created: '2026-12-23'
-status: in-progress
+status: built
 route: full
 route_source: auto
 review: ''
@@ -24,11 +24,11 @@ deferred: []
 
 ## Tasks & Acceptance
 
-- [ ] The Tests tab lists all 16 tests in three groups, My level, Words and Context, and the game Pairs under Play. Each shows what it measures, its length and the last result.
-- [ ] Word and context tests can use the words being learned, the gaps, or any words of the chosen sets.
-- [ ] A wrong answer shows the right one and the word's meaning, with a link to the word page.
-- [ ] A result shows the score, the time and the words missed, and offers to study them.
-- [ ] Leaving a test early asks first and keeps the answers given.
+- [x] The Tests tab lists all 16 tests in three groups, My level, Words and Context, and the game Pairs under Play. Each shows what it measures, its length and the last result.
+- [x] Word and context tests can use the words being learned, the gaps, or any words of the chosen sets.
+- [x] A wrong answer shows the right one and the word's meaning, with a link to the word page.
+- [x] A result shows the score, the time and the words missed, and offers to study them.
+- [x] Leaving a test early asks first and keeps the answers given.
 
 ## Verification
 
