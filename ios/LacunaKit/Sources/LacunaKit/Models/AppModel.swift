@@ -79,10 +79,10 @@ public struct Overview: Equatable, Sendable {
 }
 
 extension Learner {
-    public func overview(_ now: Date) -> Overview {
+    public func overview(_ now: Date, chosen: WordOfTheDay.Choice? = nil) -> Overview {
         let today = calendar.startOfDay(for: now), gaps = gaps()
         return Overview(date: now, edition: edition, known: known(now), grade: grade(now), funnel: funnel(), plan: plan(now, seed: UInt64(max(0, today.timeIntervalSince1970)), gaps: gaps), forecast: forecast(now),
-                        isForecastEarly: isForecastEarly, streak: streak(now), answersToday: days[today] ?? 0, word: wordOfTheDay(gaps, now))
+                        isForecastEarly: isForecastEarly, streak: streak(now), answersToday: days[today] ?? 0, word: wordOfTheDay(gaps, now, chosen: chosen))
     }
 }
 
@@ -100,6 +100,8 @@ public final class AppModel {
     public private(set) var days: [DayNote]
     public private(set) var quota: MerriamWebster.Quota
     public private(set) var overview: Overview?
+    /// The word of the day, kept from the first look at it.
+    @ObservationIgnored private(set) var choice: WordOfTheDay.Choice?
     /// Something the user must know, such as a full disk.
     public var notice: String?
     @ObservationIgnored private(set) var store: ProgressStore
@@ -112,7 +114,7 @@ public final class AppModel {
     init(bank: WordBank, store: ProgressStore, learner: Learner, services: Services) throws {
         (lexicon, self.bank, self.store, self.learner, self.services) = (learner.lexicon, bank, store, learner, services)
         maker = QuestionMaker(learner.lexicon)
-        (session, results, days, quota) = (try store.session(), try store.results(), try store.days(), try store.quota())
+        (session, results, days, quota, choice) = (try store.session(), try store.results(), try store.days(), try store.quota(), try store.choice())
     }
 
     public var settings: Settings { learner.settings }
@@ -120,10 +122,17 @@ public final class AppModel {
 
     /// Works out the Today screen again.
     public func refresh() async {
-        let learner = learner, now = now
-        let found = await Task.detached { learner.overview(now) }.value
+        let learner = learner, now = now, chosen = choice
+        let found = await Task.detached { learner.overview(now, chosen: chosen) }.value
         // something changed meanwhile: whoever changed it asks again, and old numbers must not come up after new ones
-        if learner.edition == self.learner.edition { overview = found }
+        guard learner.edition == self.learner.edition else { return }
+        overview = found
+        guard let id = found.word?.word else { return }
+        let new = WordOfTheDay.Choice(day: learner.calendar.startOfDay(for: now), word: lexicon.text(id), asked: learner.asked(id))
+        if new != choice {
+            choice = new
+            save([.choice(new)])
+        }
     }
 
     // MARK: changes
@@ -260,7 +269,7 @@ public final class AppModel {
         do {
             store = try ProgressStore(url: url)
             learner = Learner(lexicon: lexicon, bank: bank, calendar: learner.calendar, saved: try store.progress(), edition: learner.edition + 1) // or the screens would keep the old numbers
-            (session, results, days, quota) = (try store.session(), try store.results(), try store.days(), try store.quota())
+            (session, results, days, quota, choice) = (try store.session(), try store.results(), try store.days(), try store.quota(), try store.choice())
             (unsaved, overview, notice) = ([], nil, nil)
         } catch {
             notice = "Your progress could not be opened again. Close Lacuna and open it once more."

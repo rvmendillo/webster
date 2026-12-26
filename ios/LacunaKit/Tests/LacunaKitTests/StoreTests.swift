@@ -16,7 +16,7 @@ final class ProgressStoreTests: XCTestCase {
         let result = TestResult(test: "audit", date: day(2), seconds: 200, right: 30, asked: 50, low: 0.5, high: 0.7, missed: ["obdurate", "ice"])
         let older = TestResult(test: "field:Food and drink", date: day(1), seconds: 90, right: 3, asked: 20)
         let note = DayNote(day: utc.startOfDay(for: day(1)), known: 31_000.5, low: 30_000, high: 32_000, mastered: 4, learning: 9)
-        try store.save(answers.map(Change.answer) + [.card(card), .mark("house", .skipped), .result(older), .result(result), .day(note), .settings(settings), .session(session), .quota(.init(day: day(0), used: 7))])
+        try store.save(answers.map(Change.answer) + [.card(card), .mark("house", .skipped), .result(older), .result(result), .day(note), .settings(settings), .session(session), .quota(.init(day: day(0), used: 7)), .choice(.init(day: day(0), word: "house", asked: 2))])
         store.close()
 
         let again = try ProgressStore(url: store.url), saved = try again.progress()
@@ -26,6 +26,7 @@ final class ProgressStoreTests: XCTestCase {
         XCTAssertEqual(saved.settings, settings)
         XCTAssertEqual(try again.session(), session)
         XCTAssertEqual(try again.quota(), .init(day: day(0), used: 7))
+        XCTAssertEqual(try again.choice(), .init(day: day(0), word: "house", asked: 2))
         XCTAssertEqual(try again.days(), [note])
         let results = try again.results()
         XCTAssertEqual(results.map(\.test), ["audit", "field:Food and drink"], "the newest first")

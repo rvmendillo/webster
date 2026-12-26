@@ -1,25 +1,42 @@
 import Foundation
 
-/// One word a day that the user probably does not know yet, to guess and to open. It stays all day, unless it leaves the list.
+/// One word a day that the user probably does not know yet, to guess and to open. It stays all day, unless it was studied or left the list.
 public struct WordOfTheDay: Equatable, Sendable {
     public let word: WordID
     public let meaning: String
     /// What the user said about it today. Nil while it is still to be guessed.
     public let claim: Bool?
+
+    /// The word that was chosen for a day, saved because every answer moves the gaps it was chosen from.
+    public struct Choice: Codable, Equatable, Sendable {
+        public let day: Date
+        /// By its spelling, like an answer.
+        public let word: String
+        /// The questions about it before that day's choice. One more, and the word was studied since.
+        public let asked: Int
+    }
 }
 
 extension Learner {
-    /// From the most useful gaps, another one each day.
-    func wordOfTheDay(_ gaps: [WordID], _ now: Date) -> WordOfTheDay? {
-        let day = calendar.days(from: Date(timeIntervalSince1970: 0), to: now), maker = QuestionMaker(lexicon), today = records.filter { $0.value.claim != nil && $0.value.right + $0.value.wrong == 0 && $0.value.last.map { calendar.isDate($0, inSameDayAs: now) } ?? false }
-        // what was said about it today may take it off the list, but not off the screen
-        let first = Array(Set(gaps.prefix(400)).union(today.keys.filter { isStudied($0) && cards[$0] == nil }))
-        // each word draws a number for the day, so a list that changes a little keeps its winner
-        let drawn = first.map { id -> (WordID, UInt64) in
+    /// Questions that were answered about a word.
+    func asked(_ id: WordID) -> Int { records[id].map { $0.right + $0.wrong } ?? 0 }
+
+    /// The word chosen earlier today, or else one from the most useful gaps, another one each day.
+    func wordOfTheDay(_ gaps: [WordID], _ now: Date, chosen: WordOfTheDay.Choice? = nil) -> WordOfTheDay? {
+        let maker = QuestionMaker(lexicon)
+        func isToday(_ id: WordID) -> Bool { records[id]?.last.map { calendar.isDate($0, inSameDayAs: now) } ?? false }
+        // what was said about it may take it off the list of gaps, but not off the screen
+        if let chosen, calendar.isDate(chosen.day, inSameDayAs: now), let id = lexicon.words(spelled: chosen.word).first(where: { lexicon.text($0) == chosen.word }),
+           isStudied(id), !skipped.contains(id), cards[id] == nil, asked(id) == chosen.asked, let meaning = maker.clue(id) {
+            return WordOfTheDay(word: id, meaning: meaning, claim: isToday(id) ? records[id]?.claim : nil)
+        }
+        // each word that was not met today draws a number for the day
+        let day = calendar.days(from: Date(timeIntervalSince1970: 0), to: now)
+        let drawn = gaps.prefix(400).filter { !isToday($0) }.map { id -> (WordID, UInt64) in
             var random = SeededGenerator(seed: UInt64(max(0, day)) << 32 | UInt64(id))
             return (id, random.next())
         }
-        return drawn.sorted { ($0.1, $0.0) < ($1.1, $1.0) }.map(\.0).lazy.compactMap { id in maker.clue(id).map { WordOfTheDay(word: id, meaning: $0, claim: today[id]?.claim) } }.first
+        return drawn.sorted { ($0.1, $0.0) < ($1.1, $1.0) }.lazy.compactMap { id, _ in maker.clue(id).map { WordOfTheDay(word: id, meaning: $0, claim: nil) } }.first
     }
 }
 

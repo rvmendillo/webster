@@ -15,13 +15,16 @@ OLD_VIEW = re.compile(r"\b(?:negro(?:es)?|negress|squaws?|half-breeds?|darky|red
 # WordNet's own warning: "Obscene terms for penis".
 OBSCENE = re.compile(r"^obscene terms? for\b", re.I)
 
+# A swear word in a definition stays one, though the word it explains is milder: "Arse" for "aris", "Fucking" for "freaking".
+SWEARING = re.compile(r"\b(?:(?:mother|bull)?(?:fuck\w*|shit(?:s|ty|ting|loads?)?)|arse(?:s|d|holes?)?|cunts?|niggers?)\b", re.I)
+
 # Words with an innocent first meaning that most people know for the other one.
 ALWAYS = set("fuck faggot chink bitch cock ass retard dyke cum kraut wank dildo bugger spic gook wog dago slut coon tranny twat paki".split())
 
 
 def offensive(w, senses, entries):
     """True when the meaning a test would use is vulgar, a slur or explained with one, or when that is what the word mostly means."""
-    if senses and (set(senses[0]["tags"]) & HARSH or OLD_VIEW.search(senses[0]["gloss"]) or OBSCENE.search(senses[0]["gloss"])):
+    if senses and (set(senses[0]["tags"]) & HARSH or OLD_VIEW.search(senses[0]["gloss"]) or OBSCENE.search(senses[0]["gloss"]) or SWEARING.search(senses[0]["gloss"])):
         return True
     for e in entries:
         live = [s for s in e["s"] if not {"obsolete", "archaic"} & set(s["t"])]

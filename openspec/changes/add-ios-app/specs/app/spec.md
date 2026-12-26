@@ -26,11 +26,11 @@ The app SHALL offer Pairs, a game of six words and their meanings against the cl
 - **THEN** both cards SHALL shake, the miss SHALL be counted, and the level SHALL stay as it is
 
 ### Requirement: Cards and a word of the day
-Quick Sort SHALL let the user throw the word to either side, with buttons that do the same. Today SHALL show a word of the day, and its meaning only after the user said whether they know it.
+Quick Sort SHALL let the user throw the word to either side, with buttons that do the same. Today SHALL show a word of the day, and its meaning only after the user said whether they know it. The word SHALL stay for the day, until it is studied or leaves the list.
 
 #### Scenario: The word of the day
 - **WHEN** the user says that they know the word, or that they do not
-- **THEN** the answer SHALL be kept like a claim on the page of the word, and the meaning SHALL be shown
+- **THEN** the answer SHALL be kept like a claim on the page of the word, and the meaning of that same word SHALL be shown, however far the answer moved the level
 
 ### Requirement: Sixteen tests
 The Tests tab SHALL list 16 tests in three groups with what each measures, its length and the last result. A result SHALL list the missed words and offer to study them.

@@ -146,8 +146,9 @@ struct SideBySide<First: View, Second: View>: View {
         let columns = isWide && !textSize.isAccessibilitySize
         let layout = columns ? AnyLayout(HStackLayout(alignment: .top, spacing: 24)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 20))
         layout {
-            first.frame(maxWidth: .infinity, alignment: .leading)
-            second.frame(maxWidth: .infinity, alignment: .leading)
+            // as high as they want to be: side by side they were offered less, and cut their text short
+            first.frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+            second.frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
         }
         .readable(columns ? 1080 : 680)
     }

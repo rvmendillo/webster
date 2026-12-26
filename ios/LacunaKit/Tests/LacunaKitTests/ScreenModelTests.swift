@@ -334,21 +334,49 @@ import XCTest
         let first = try XCTUnwrap(learner.wordOfTheDay(gaps, day(3)))
         XCTAssertTrue(gaps.prefix(400).contains(first.word))
         XCTAssertFalse(first.meaning.isEmpty)
+        XCTAssertNil(first.claim)
         XCTAssertEqual(learner.wordOfTheDay(gaps, day(3, hour: 23)), first, "the same all day")
-        XCTAssertEqual(learner.wordOfTheDay(gaps.filter { $0 == first.word || !gaps.prefix(10).contains($0) }, day(3))?.word, first.word, "though ten others were studied")
         XCTAssertGreaterThan(Set((0..<10).compactMap { learner.wordOfTheDay(gaps, day($0))?.word }).count, 7, "another one each day")
         XCTAssertNil(learner.wordOfTheDay([], day(3)))
-        XCTAssertNil(first.claim)
-        for known in [false, true] { // said before the meaning is shown, and it stays on the screen
-            app.claim(first.word, known)
-            let same = app.learner.wordOfTheDay(app.learner.gaps().filter { $0 != first.word }, app.now)
-            if app.now < day(1) { XCTAssertEqual(app.learner.wordOfTheDay([], app.now)?.word, first.word) }
-            XCTAssertNotNil(same)
-            XCTAssertEqual(app.learner.wordOfTheDay([], app.now)?.claim, known)
-        }
-        XCTAssertNil(app.learner.wordOfTheDay([], app.now.addingTimeInterval(86_400)), "tomorrow another one")
+        let chosen = WordOfTheDay.Choice(day: day(3), word: app.lexicon.text(first.word), asked: learner.asked(first.word))
+        XCTAssertEqual(learner.wordOfTheDay([], day(3, hour: 23), chosen: chosen), first, "though it is no gap any more")
+        XCTAssertNil(learner.wordOfTheDay([], day(4), chosen: chosen), "tomorrow another one")
+        XCTAssertNil(learner.wordOfTheDay([], day(3), chosen: .init(day: day(3), word: "no such word", asked: 0)))
+        // a gap that was missed in a test long ago can be the word of a day like any other
+        app.add(answer(chosen.word, .meaning, false, day(0)))
+        XCTAssertNil(app.learner.wordOfTheDay([], day(3), chosen: chosen), "it was asked since")
+        let missed = WordOfTheDay.Choice(day: day(3), word: chosen.word, asked: app.learner.asked(first.word))
+        XCTAssertEqual(app.learner.wordOfTheDay([], day(3), chosen: missed), first)
+        app.skip(first.word, true)
+        XCTAssertNil(app.learner.wordOfTheDay([], day(3), chosen: missed), "taken off the list")
+    }
+
+    /// Every answer moves the gaps, and once another word took the place of the one that was just answered.
+    func testTheWordOfTheDayStaysAfterItsAnswer() async throws {
+        let world = World(self), app = try levelled(world)
         await app.refresh()
-        XCTAssertEqual(app.today?.word?.word, app.overview?.word?.word)
+        let first = try XCTUnwrap(app.today?.word)
+        XCTAssertNil(first.claim)
+        for known in [false, true] { // said before the meaning is shown, and corrected after it
+            app.claim(first.word, known)
+            await app.refresh()
+            XCTAssertEqual(app.today?.word, WordOfTheDay(word: first.word, meaning: first.meaning, claim: known))
+        }
+        // other answers, enough to move the level far
+        for id in app.learner.gaps().prefix(500) where id != first.word { app.claim(id, true) }
+        await app.refresh()
+        XCTAssertEqual(app.today?.word?.word, first.word)
+        app.store.close()
+        let again = try world.open()
+        await again.refresh()
+        XCTAssertEqual(again.today?.word, WordOfTheDay(word: first.word, meaning: first.meaning, claim: true), "after a restart")
+        // once it had its lesson, the question whether it is known makes no sense
+        again.teach(first.word)
+        await again.refresh()
+        XCTAssertNotEqual(again.today?.word?.word, first.word)
+        XCTAssertNotNil(again.today?.word)
+        try again.erase()
+        XCTAssertNil(again.choice)
     }
 
     func testTheDateOfTheEnd() async {

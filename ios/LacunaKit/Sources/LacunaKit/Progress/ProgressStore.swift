@@ -85,6 +85,7 @@ public final class ProgressStore: Sendable {
         case .settings(let settings): try set(settings, for: "settings")
         case .session(let session): try set(session, for: "session")
         case .quota(let quota): try set(quota, for: "quota")
+        case .choice(let choice): try set(choice, for: "word of the day")
         }
     }
 
@@ -110,6 +111,7 @@ public final class ProgressStore: Sendable {
 
     public func session() throws -> Session? { try value(Session.self, for: "session") }
     public func quota() throws -> MerriamWebster.Quota { try value(MerriamWebster.Quota.self, for: "quota") ?? .init() }
+    func choice() throws -> WordOfTheDay.Choice? { try value(WordOfTheDay.Choice.self, for: "word of the day") }
 
     /// Every answer, oldest first. Kinds from a later version of the app are left out.
     public func answers() throws -> [Answer] {
@@ -169,6 +171,7 @@ public enum Change: Equatable, Sendable {
     case settings(Settings)
     case session(Session?)
     case quota(MerriamWebster.Quota)
+    case choice(WordOfTheDay.Choice)
 }
 
 /// What the learner is made from when the app opens.
