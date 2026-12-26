@@ -1,0 +1,173 @@
+{
+ "about": "Every file the word database is built from. data/build.py downloads each one and refuses it when the checksum differs.",
+ "sources": [
+  {
+   "id": "oewn",
+   "name": "Open English WordNet 2025",
+   "file": "oewn/oewn.xml.gz",
+   "url": "https://en-word.net/static/english-wordnet-2025.xml.gz",
+   "sha256": "9ca6d1dcb75f822fdd66617f7d9da48142ace38dd544d6ad5e2feca1674ad3fe",
+   "licence": "CC BY 4.0",
+   "home": "https://en-word.net/",
+   "credit": "Open English WordNet contributors; derived from Princeton WordNet",
+   "gives": "meanings, synonyms, opposites, examples, pronunciations",
+   "in_app": true
+  },
+  {
+   "id": "wordnet3",
+   "name": "WordNet 3.0",
+   "file": "wn30/WordNet-3.0.tar.gz",
+   "url": "http://wordnetcode.princeton.edu/3.0/WordNet-3.0.tar.gz",
+   "sha256": "640db279c949a88f61f851dd54ebbb22d003f8b90b85267042ef85a3781d3a52",
+   "licence": "WordNet licence",
+   "home": "https://wordnet.princeton.edu/",
+   "credit": "Princeton University",
+   "gives": "how often each meaning was met in tagged text, used to put the most used meaning first",
+   "in_app": true
+  },
+  {
+   "id": "enable",
+   "name": "ENABLE word list",
+   "file": "enable/enable1.txt",
+   "url": "https://norvig.com/ngrams/enable1.txt",
+   "sha256": "61ba1392a5b6199dd161fae7b483cd262fb8a88c0d49bd2c9ecb6753e755697f",
+   "licence": "Public domain",
+   "home": "https://norvig.com/ngrams/",
+   "credit": "Alan Beale and Mendel Cooper",
+   "gives": "which words are in the Core set",
+   "in_app": true
+  },
+  {
+   "id": "12dicts",
+   "name": "12Dicts 6.0.2",
+   "file": "dicts12/12dicts.zip",
+   "url": "https://downloads.sourceforge.net/project/wordlist/12Dicts/6.0/12dicts-6.0.2.zip",
+   "sha256": "64ac1d35acb66b550c7ebc56e080b62e0bad8f5984d72059dc2e05ac48780e52",
+   "licence": "Public domain (some lists use AGID, copyright Kevin Atkinson, free to use with notice)",
+   "home": "http://wordlist.aspell.net/12dicts/",
+   "credit": "Alan Beale",
+   "gives": "which words are in the Core set",
+   "in_app": true
+  },
+  {
+   "id": "yawl",
+   "name": "YAWL 0.3.2",
+   "file": "yawl/word.list",
+   "url": "https://raw.githubusercontent.com/elasticdog/yawl/master/yawl-0.3.2.03/word.list",
+   "sha256": "4fde5f295651c49e27654d731cdcb34783556f3ebb164a81ef2e5913693c5c61",
+   "licence": "Public domain",
+   "home": "https://github.com/elasticdog/yawl",
+   "credit": "Mendel Cooper",
+   "gives": "which words are in the More set",
+   "in_app": true
+  },
+  {
+   "id": "wiktionary",
+   "name": "English Wiktionary (kaikki.org extract)",
+   "file": "kaikki/en.jsonl.gz",
+   "url": "https://kaikki.org/dictionary/English/kaikki.org-dictionary-English.jsonl.gz",
+   "sha256": "4d03b6cba283744756c57ff661c2c6cbfe34fcf8ff513a966576cf7d97e91a99",
+   "licence": "CC BY-SA 4.0",
+   "home": "https://en.wiktionary.org/",
+   "credit": "Wiktionary contributors; extracted with wiktextract by Tatu Ylonen",
+   "gives": "meanings, inflected forms, origins, word building, examples, pronunciations",
+   "in_app": true
+  },
+  {
+   "id": "webster1913",
+   "name": "Webster's Unabridged Dictionary (1913)",
+   "file": "w1913/pg29765.txt",
+   "url": "https://www.gutenberg.org/cache/epub/29765/pg29765.txt",
+   "sha256": "86fb9c28c32008ea288ca4bcf34f4f0d3d11ccf9e0898294d98b73671497f1d3",
+   "licence": "Public domain in the United States",
+   "home": "https://www.gutenberg.org/ebooks/29765",
+   "credit": "Noah Porter, editor; G. & C. Merriam Company",
+   "gives": "the Old set and the 1913 entry on a word's page",
+   "in_app": true
+  },
+  {
+   "id": "wordfreq",
+   "name": "wordfreq 3.1.1",
+   "file": "wordfreq/wordfreq-3.1.1-py3-none-any.whl",
+   "url": "https://files.pythonhosted.org/packages/py3/w/wordfreq/wordfreq-3.1.1-py3-none-any.whl",
+   "sha256": "4b1c6ecffc6198be3396d5cf871c4423ca71c907c231348d352dd54d62b97473",
+   "licence": "Apache 2.0 (code), CC BY-SA 4.0 (data)",
+   "home": "https://github.com/rspeer/wordfreq",
+   "credit": "Robyn Speer",
+   "gives": "how common each word is",
+   "in_app": true
+  },
+  {
+   "id": "gutenberg",
+   "name": "Project Gutenberg books (Common Pile, public-domain subset)",
+   "file": "books",
+   "url": "https://huggingface.co/datasets/common-pile/project_gutenberg_filtered",
+   "sha256": null,
+   "licence": "Public domain in the United States",
+   "home": "https://huggingface.co/datasets/common-pile/project_gutenberg_filtered",
+   "credit": "the authors named with each sentence",
+   "gives": "example sentences and reading passages",
+   "in_app": true
+  },
+  {
+   "id": "cefrj",
+   "name": "CEFR-J Wordlist 1.5",
+   "file": "cefr/cefrj-vocabulary-profile-1.5.csv",
+   "url": "https://raw.githubusercontent.com/openlanguageprofiles/olp-en-cefrj/master/cefrj-vocabulary-profile-1.5.csv",
+   "sha256": "b0dd3c635f1c9a4fdf1490c7e5b7c48e8bbe55b652ad0c9860a95f98e10ae498",
+   "licence": "Free for research and commercial use, with citation",
+   "home": "https://github.com/openlanguageprofiles/olp-en-cefrj",
+   "credit": "The CEFR-J Wordlist Version 1.5. Compiled by Yukio Tono, Tokyo University of Foreign Studies",
+   "gives": "the CEFR level of 7,000 common words, from A1 to B2",
+   "in_app": true
+  },
+  {
+   "id": "octanove",
+   "name": "Octanove Vocabulary Profile C1/C2 1.0",
+   "file": "cefr/octanove-vocabulary-profile-c1c2-1.0.csv",
+   "url": "https://raw.githubusercontent.com/openlanguageprofiles/olp-en-cefrj/master/octanove-vocabulary-profile-c1c2-1.0.csv",
+   "sha256": "18c33a407f2f89f7b8de9671c6d45fe3ea0bce45e7d2d7dcaab48d73e0f7b380",
+   "licence": "CC BY-SA 4.0",
+   "home": "https://www.octanove.com/",
+   "credit": "Octanove Labs",
+   "gives": "the CEFR level of 2,000 words, C1 and C2",
+   "in_app": true
+  },
+  {
+   "id": "minilm",
+   "name": "all-MiniLM-L6-v2",
+   "file": "minilm/model_qint8_avx512_vnni.onnx",
+   "url": "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/main/onnx/model_qint8_avx512_vnni.onnx",
+   "sha256": "4278337fd0ff3c68bfb6291042cad8ab363e1d9fbc43dcb499fe91c871902474",
+   "licence": "Apache 2.0",
+   "home": "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2",
+   "credit": "sentence-transformers",
+   "gives": "a check, while building, that two definitions do not mean the same; nothing of it is in the app",
+   "in_app": false
+  },
+  {
+   "id": "minilm-tokenizer",
+   "name": "all-MiniLM-L6-v2 tokenizer",
+   "file": "minilm/tokenizer.json",
+   "url": "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/main/tokenizer.json",
+   "sha256": "be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037",
+   "licence": "Apache 2.0",
+   "home": "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2",
+   "credit": "sentence-transformers",
+   "gives": "reads text for the model above",
+   "in_app": false
+  },
+  {
+   "id": "gutenberg-catalog",
+   "name": "Project Gutenberg catalogue",
+   "file": "books/pg_catalog.csv.gz",
+   "url": "https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv.gz",
+   "sha256": null,
+   "licence": "Public domain",
+   "home": "https://www.gutenberg.org/ebooks/offline_catalogs.html",
+   "credit": "Project Gutenberg",
+   "gives": "the author and title of each book",
+   "in_app": false
+  }
+ ]
+}

@@ -1,0 +1,21 @@
+project: lacuna
+story_location: docs/stories
+development_status:
+  epic-1: in-progress
+  1-1-process-constitution-ci: review
+  1-2-word-database: review
+  epic-2: in-progress
+  2-1-level-model-and-tests: review
+  2-2-families-assumed-quick-sort: review
+  epic-3: in-progress
+  3-1-scheduler-mastery-plan: review
+  3-2-twelve-question-types: review
+  epic-4: in-progress
+  4-1-brand: review
+  4-2-shell-onboarding-today: review
+  4-3-tests: review
+  4-4-words-and-merriam-webster: review
+  4-5-progress-settings-backup: review
+  epic-5: in-progress
+  5-1-ui-accessibility-performance: review
+  5-2-docs-ipa-release: review

@@ -1,0 +1,19 @@
+# Made-up words for the level test, written for this app: they look English, exist in none of the sources and are not
+# one letter away from a word that does. data/verify.py checks this again for every release.
+abvention adjucate aflorate algrity amplacent anquitude aplesive arquity asprimate assevent barnacious beclunder befrand
+bescoil blandrous brisculate bruscade bulverate cadrous cardulent carmilate castrive catasmic celdrous cendiary clandrous
+cobrillant cogriment condurate confritter consplend contrabble cordulous corpitude cospirant crabulent cradulate cramblish
+culdrous culpiter curvacion dalverine damblesome declivate delacrate delimple detrimate devarious dilaborate dilverous
+disgruff dispulgent drumlock dulverate edulgent egrescent elandrous emblature enclature enfrazzle engrastic epilucent
+equitude excrudate expedious faldrel falverous fandrous farcitude feldrake fernacious flabbertine flandric flendrous
+frisculate frugivate fulcrous galbrate gerbellate glendrous glimbish gorbellic gramblous grandulent gratulent gravulous
+grotulent grumbrous gulbrous haldrous haplivous harbrous hardicate haverlous hendrous heptive herolent hexible hordulous
+impedulous imprascible incrudent indemulate inklous intervocate intrepulse kerflect lamprose landrous langulent lethrous
+limbrous lobbrous logrimate luctive macrulent malverous marbrous matrulent misculate morculent mulcive murklous nasculent
+nefarial nibbrel nimbrous noddrel nonchive notrive novulent obdurous obtrusate offensate orbicate oriflate orotive ovative
+oxidrous pandrous parboral peddrel pellucive pendrous perlustive perquisitive pilfrous platitive plenative plindrous
+polemate pundrel quondive radulent rambunct rarative rectitive remontive retorsive riddlous rivulous rosulent sabulent
+scindrous scolative screddle scruddle sensitate silvative sinuative sluddle smoddle snavelous solacive solipsal somnative
+sordulent sorrative spawdle spicative spindrous spleddle squandrel sterculent striative sturdle subdulent submergive
+succative sumptive supinive supplicive swaddrel symptive taudrel tendrous thraddle thruddle thundrel traducive transcive
+troglive twaddrel twiddrel ulterive undative vagative vehemous veldrous vergive waveridge weldrous widdrel wroddle

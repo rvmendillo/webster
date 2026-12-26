@@ -23,3 +23,7 @@ node_modules/
 data/cache/
 .env
 *.key
+
+# Made by XcodeGen from ios/project.yml
+ios/Lacuna/Info.plist
+*.profraw
